@@ -1,4 +1,4 @@
-"""vulnscan command line interface."""
+"""vulnscan command line interface of the code"""
 from __future__ import annotations
 
 import json
