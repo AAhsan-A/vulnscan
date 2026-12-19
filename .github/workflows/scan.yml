@@ -1,0 +1,44 @@
+name: vulnscan
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Authorized target to scan (host or URL). You must own it or have written permission."
+        required: true
+        default: "scanme.nmap.org"
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install nmap and vulnscan
+        run: |
+          sudo apt-get update && sudo apt-get install -y nmap
+          pip install -e .
+
+      - name: Outbound reachability check
+        run: |
+          python -c "import socket; socket.create_connection(('scanme.nmap.org',80),5); print('egress OK: scanme.nmap.org:80 reachable')" \
+            || echo "egress appears blocked on this runner"
+
+      - name: Run scan
+        env:
+          TARGET: ${{ github.event.inputs.target }}
+        run: |
+          vulnscan scan "$TARGET" --scope "$TARGET" --out report.html --title "Scan of $TARGET"
+
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: vulnscan-report
+          path: |
+            report.html
+            vulnscan.db
+          if-no-files-found: warn

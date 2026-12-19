@@ -1,0 +1,12 @@
+typer>=0.9
+rich>=13
+jinja2>=3.1
+weasyprint>=60
+python-nmap>=0.7
+pyyaml>=6
+flask>=3.0
+paramiko>=3.0
+waitress>=2.1
+dnspython>=2.3
+pytest>=7
+pdf2image>=1.16

@@ -1,0 +1,15 @@
+services:
+  vulnscan:
+    build: .
+    image: vulnscan:latest
+    container_name: vulnscan
+    # Dashboard is bound to localhost only on the host.
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      # scan history, generated reports and an optional vulnscan.yml live here
+      - ./vulnscan-data:/data
+    restart: unless-stopped
+    # To scan other hosts on your own LAN from the container on Linux, uncomment
+    # the next line and remove the ports: block above (host networking).
+    # network_mode: host

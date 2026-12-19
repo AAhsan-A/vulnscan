@@ -1,0 +1,26 @@
+{
+  "_comment": "Offline subset of CISA Known Exploited Vulnerabilities (real, historically published CVE IDs). Replace via 'vulnscan update-kev' to fetch the live feed.",
+  "_source": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+  "cves": [
+    "CVE-2021-44228",
+    "CVE-2021-45046",
+    "CVE-2017-0144",
+    "CVE-2019-0708",
+    "CVE-2021-34527",
+    "CVE-2014-0160",
+    "CVE-2014-6271",
+    "CVE-2018-13379",
+    "CVE-2019-19781",
+    "CVE-2020-1472",
+    "CVE-2021-26855",
+    "CVE-2021-26857",
+    "CVE-2021-26858",
+    "CVE-2021-27065",
+    "CVE-2022-1388",
+    "CVE-2022-22965",
+    "CVE-2023-23397",
+    "CVE-2023-34362",
+    "CVE-2023-27997",
+    "CVE-2024-3400"
+  ]
+}

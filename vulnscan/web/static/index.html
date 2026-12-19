@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vulnscan console</title>
+<style>
+  :root{
+    --bg:#050a12; --panel:rgba(12,22,34,.78); --panel2:#070e18; --line:rgba(45,220,230,.13);
+    --text:#d6e7f3; --muted:#6f8aa0; --ice:#2de6e6; --accent:#1aa8d6; --brand:#2de6e6;
+    --crit:#ff4d6a; --high:#ff9f45; --med:#ffd84d; --low:#4fd0e0; --info:#8296a8; --ok:#39e6a0;
+    --glow:rgba(45,230,230,.45);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:var(--bg);color:var(--text);font-size:14px;line-height:1.5}
+  a{color:var(--ice);text-decoration:none}
+  code,.mono{font-family:"SF Mono",Menlo,Consolas,monospace}
+  .app{display:grid;grid-template-columns:212px 1fr;min-height:100vh}
+
+  /* nav rail */
+  .rail{background:linear-gradient(180deg,#0e1a28,#0a1420);border-right:1px solid var(--line);
+    padding:18px 12px;position:sticky;top:0;height:100vh}
+  .brand{display:flex;align-items:center;gap:10px;padding:4px 8px 18px}
+  .brand svg{width:26px;height:26px}
+  .brand b{font-size:17px;font-weight:800}
+  .brand b span{color:var(--ice)}
+  .navitem{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:9px;
+    color:var(--muted);cursor:pointer;font-weight:600;font-size:13.5px;margin-bottom:3px;
+    border-left:3px solid transparent}
+  .navitem:hover{background:rgba(255,255,255,.04);color:var(--text)}
+  .navitem.active{background:rgba(227,56,75,.12);color:#fff;border-left-color:var(--brand)}
+  .navitem svg{width:17px;height:17px;flex:none}
+  .railfoot{position:absolute;bottom:16px;left:12px;right:12px;font-size:11px;color:var(--muted)}
+  .railfoot b{color:var(--ok)}
+
+  /* top bar */
+  .topbar{display:flex;align-items:center;padding:15px 26px;border-bottom:1px solid var(--line);
+    background:var(--panel2);position:sticky;top:0;z-index:4}
+  .topbar h1{font-size:17px;margin:0;font-weight:700}
+  .topbar .sub{color:var(--muted);font-size:12.5px;margin-left:12px}
+  .content{min-width:0}
+  .view{display:none;padding:22px 26px}
+  .view.active{display:block}
+
+  /* KPI tiles */
+  .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:18px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px 16px}
+  .kpi .n{font-size:26px;font-weight:800;line-height:1}
+  .kpi .l{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-top:7px}
+  .kpi.brand{border-top:3px solid var(--brand)}
+  .kpi.crit .n{color:var(--crit)} .kpi.high .n{color:var(--high)}
+
+  /* widget grid */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .widget{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+  .widget.full{grid-column:1/3}
+  .widget h3{margin:0 0 14px;font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)}
+  .donutwrap{display:flex;align-items:center;gap:22px}
+  .donut{width:150px;height:150px;border-radius:50%;flex:none;display:grid;place-items:center}
+  .donut .inner{width:104px;height:104px;border-radius:50%;background:var(--panel);display:grid;place-items:center;text-align:center}
+  .donut .inner .n{font-size:26px;font-weight:800} .donut .inner .l{font-size:10px;color:var(--muted)}
+  .leg{display:flex;flex-direction:column;gap:7px;font-size:13px}
+  .leg .row{display:flex;align-items:center;gap:9px}
+  .leg .sw{width:10px;height:10px;border-radius:3px}
+  .leg .ct{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
+  .hostbar{display:flex;align-items:center;gap:10px;margin-bottom:9px;font-size:12.5px}
+  .hostbar .nm{width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+  .hostbar .track{flex:1;height:10px;background:#0a1420;border-radius:5px;overflow:hidden}
+  .hostbar .fill{height:100%;background:linear-gradient(90deg,var(--crit),var(--high));box-shadow:0 0 10px -2px rgba(255,77,106,.55)}
+  .hostbar .ct{width:28px;text-align:right;color:var(--muted)}
+  .tflist .row{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}
+  .tflist .row:first-child{border-top:none}
+  .tflist .dot{width:9px;height:9px;border-radius:50%;flex:none}
+  .tflist .ti{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tflist .ct{color:var(--muted)}
+  .empty{color:var(--muted);text-align:center;padding:26px;font-size:13px}
+
+  table.tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.tbl th{text-align:left;color:var(--muted);font-weight:600;padding:8px;border-bottom:1px solid var(--line);
+    font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+  table.tbl td{padding:8px;border-bottom:1px solid var(--line)}
+  .gpill{font-weight:800;padding:1px 8px;border-radius:5px;color:#04131f;font-size:12px}
+
+  /* scan view */
+  .scanwrap{display:grid;grid-template-columns:330px 1fr;gap:18px}
+  .formcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;height:fit-content}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:6px;font-weight:600}
+  input[type=text],textarea,select{width:100%;background:#0a1521;border:1px solid var(--line);color:var(--text);
+    border-radius:8px;padding:9px 11px;font-size:13px;font-family:inherit}
+  select{cursor:pointer}
+  textarea{resize:vertical;min-height:56px;font-family:"SF Mono",Menlo,monospace;font-size:12px}
+  input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,130,184,.15)}
+  .hint{font-size:11px;color:var(--muted);margin-top:5px}
+  .tools{display:flex;flex-direction:column;gap:6px}
+  .tool{display:flex;align-items:center;gap:9px;padding:7px 10px;background:#0a1521;border:1px solid var(--line);
+    border-radius:8px;cursor:pointer;font-size:12.5px;flex-wrap:wrap}
+  .tool.off{opacity:.5}
+  .tool .dot{width:8px;height:8px;border-radius:50%;flex:none}
+  .tool .nm{font-weight:600;flex:1;text-transform:lowercase}
+  .tool .tag{margin-left:auto;font-size:9px;font-weight:700;letter-spacing:.4px;
+    text-transform:uppercase;padding:2px 7px;border-radius:5px;white-space:nowrap}
+  .tool .tag.bi{color:var(--ice);background:rgba(76,194,241,.12);border:1px solid rgba(76,194,241,.35)}
+  .tool .tag.cat{color:var(--muted);background:rgba(255,255,255,.05);border:1px solid var(--line)}
+  .tool .why{font-size:10.5px;color:var(--muted);flex-basis:100%;margin-top:3px;line-height:1.35;text-transform:none}
+  button.run{width:100%;padding:12px;border:none;border-radius:9px;cursor:pointer;
+    background:linear-gradient(90deg,var(--brand),#c42a3c);color:#fff;font-weight:800;font-size:14px;margin-top:4px}
+  button.run:hover{filter:brightness(1.07)} button.run:disabled{opacity:.5;cursor:not-allowed}
+  .warnbox{background:#2a1416;border:1px solid #5a2630;color:#f3c3c9;border-radius:8px;padding:9px 11px;font-size:12px;margin-top:10px;display:none}
+  .fade{animation:fade .3s ease}@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  .prog{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:16px}
+  .prog h3{margin:0 0 4px;font-size:15px}.prog .sub{color:var(--muted);font-size:12px;margin-bottom:12px}
+  .prow{display:flex;align-items:center;gap:11px;padding:7px 0;border-top:1px solid var(--line)}
+  .prow:first-of-type{border-top:none}.prow .nm{font-weight:600;width:92px}.prow .st{font-size:12px;color:var(--muted)}
+  .spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--ice);animation:sp .7s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .chk{color:var(--ok)}.skp{color:var(--muted)}.err{color:var(--crit)}
+  .summary{display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:center;background:var(--panel);
+    border:1px solid var(--line);border-radius:14px;padding:20px 24px;margin-bottom:16px}
+  .ring{width:118px;height:118px;border-radius:50%;display:grid;place-items:center}
+  .ring .inner{width:90px;height:90px;border-radius:50%;background:#101d2c;display:grid;place-items:center;text-align:center}
+  .ring .grade{font-size:30px;font-weight:800}.ring .score{font-size:11px;color:var(--muted)}
+  .tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:9px}
+  .tile{background:#0d1927;border:1px solid var(--line);border-radius:10px;padding:11px;text-align:center}
+  .tile .n{font-size:21px;font-weight:800}.tile .l{font-size:10px;text-transform:uppercase;color:var(--muted);margin-top:4px}
+  .actions{margin-top:14px;display:flex;gap:9px;flex-wrap:wrap}
+  .btn{padding:8px 13px;border:1px solid var(--line);border-radius:8px;background:#0c1826;color:var(--text);font-size:12.5px;cursor:pointer}
+  .btn.primary{background:var(--ice);color:#04131f;border:none;font-weight:700}
+  .pdfnote{font-size:11.5px;color:var(--muted);margin-top:8px}
+  .filterbar{display:flex;gap:7px;margin:4px 0 13px;flex-wrap:wrap}
+  .fchip{padding:5px 12px;border-radius:20px;border:1px solid var(--line);background:#0c1826;font-size:12px;cursor:pointer;color:var(--muted)}
+  .fchip.active{color:#04131f;font-weight:700;border:none}
+  .secttitle{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:18px 0 10px;font-weight:700}
+  .card{background:var(--panel);border:1px solid var(--line);border-left-width:4px;border-radius:10px;margin-bottom:9px;overflow:hidden;animation:fade .3s ease}
+  .card .hd{display:flex;align-items:center;gap:12px;padding:11px 15px;cursor:pointer}
+  .card .sev{font-size:10px;font-weight:800;padding:2px 8px;border-radius:5px;color:#04131f;flex:none}
+  .card .ti{font-weight:600;flex:1}.card .loc{font-family:"SF Mono",Menlo,monospace;font-size:11.5px;color:var(--ice)}
+  .card .exp{color:var(--muted);font-size:12px}
+  .card .body{display:none;padding:0 15px 14px;border-top:1px solid var(--line)}.card.open .body{display:block}
+  .badges{margin:10px 0}
+  .badge{display:inline-block;font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:5px;margin:0 5px 4px 0;border:1px solid var(--line);color:var(--muted);background:#0c1826}
+  .badge.kev{background:#3a1216;color:#ffc7cd;border:none}.badge.cvss{background:#0f2536;color:#bfe0f5;border:none}
+  .desc{font-size:13px;margin:6px 0}
+  .ev{font-family:"SF Mono",Menlo,monospace;font-size:11.5px;background:#06101a;color:#bfd4e6;padding:10px;border-radius:7px;white-space:pre-wrap;word-break:break-word;margin:8px 0}
+  .rem{font-size:12.5px;background:#0d2219;border-left:3px solid var(--ok);padding:8px 11px;border-radius:0 6px 6px 0}.rem b{color:#5fd6a0}
+  .tile{cursor:pointer;transition:border-color .15s}.tile:hover{border-color:var(--accent)}
+  .search{width:100%;max-width:360px;margin:0 0 12px;background:#0a1521;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 11px;font-size:13px}
+  .delbtn{background:none;border:1px solid var(--line);color:var(--crit);border-radius:6px;padding:3px 9px;font-size:11px;cursor:pointer}
+  .delbtn:hover{border-color:var(--crit)}
+  #toast{position:fixed;bottom:20px;right:20px;z-index:50;display:flex;flex-direction:column;gap:8px}
+  .toast{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:9px;
+    padding:12px 16px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.4);animation:fade .25s ease;min-width:220px}
+  .toast.err{border-left-color:var(--crit)}
+
+  /* ============ SOC console theme ============ */
+  body{background:
+    radial-gradient(1200px 640px at 50% -12%, rgba(45,230,230,.10), transparent 60%),
+    radial-gradient(900px 520px at 88% 8%, rgba(120,90,255,.07), transparent 60%),
+    radial-gradient(900px 520px at 6% 100%, rgba(26,168,214,.06), transparent 55%),
+    var(--bg);}
+  /* faint SOC grid overlay across the whole console */
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.5;
+    background-image:linear-gradient(rgba(45,230,230,.035) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(45,230,230,.035) 1px,transparent 1px);
+    background-size:44px 44px;mask-image:radial-gradient(circle at 50% 30%,#000,transparent 85%)}
+  .app{position:relative;z-index:1}
+  .rail{backdrop-filter:blur(6px);background:linear-gradient(180deg,rgba(7,14,24,.95),rgba(5,10,18,.98));
+    border-right:1px solid var(--line);box-shadow:1px 0 24px -10px rgba(0,0,0,.9)}
+  .brand b span{color:var(--ice);text-shadow:0 0 14px var(--glow)}
+  .topbar{backdrop-filter:blur(10px);background:linear-gradient(90deg,rgba(7,14,24,.92),rgba(10,20,32,.92));
+    border-bottom:1px solid var(--line)}
+  .topbar::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;
+    background:linear-gradient(90deg,var(--brand),rgba(45,230,230,0) 45%);box-shadow:0 0 12px var(--glow)}
+  .widget,.kpi,.formcard,.summary,.prog{position:relative;backdrop-filter:blur(7px);
+    box-shadow:0 0 0 1px rgba(45,230,230,.04),0 22px 46px -30px rgba(0,0,0,.9);
+    transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+  .widget:hover,.kpi:hover{border-color:rgba(45,230,230,.32);
+    box-shadow:0 0 0 1px rgba(45,230,230,.18),0 0 34px -14px var(--glow),0 22px 46px -30px rgba(0,0,0,.9);
+    transform:translateY(-1px)}
+  .kpi{position:relative;overflow:hidden}
+  .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--ice);
+    opacity:.95;box-shadow:0 0 14px var(--glow)}
+  .kpi.crit::before{background:var(--crit);box-shadow:0 0 14px rgba(255,77,106,.5)}
+  .kpi.high::before{background:var(--high);box-shadow:0 0 14px rgba(255,159,69,.45)}
+  .kpi .n{font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#eafcff,#8fd7e2);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  .kpi.crit .n,.kpi.high .n{-webkit-text-fill-color:initial}
+  .navitem{transition:background .15s,color .15s,border-color .15s}
+  .navitem.active{background:rgba(45,230,230,.1);color:#eafcff;border-left-color:var(--ice);
+    box-shadow:inset 0 0 0 1px rgba(45,230,230,.22),inset 14px 0 30px -22px var(--glow)}
+  .navitem.active svg{filter:drop-shadow(0 0 6px var(--glow))}
+  .btn,button.run{transition:transform .1s ease,filter .15s ease,box-shadow .15s ease}
+  .btn:hover{box-shadow:0 0 0 1px rgba(45,230,230,.25),0 6px 18px -12px rgba(0,0,0,.8)}
+  .btn:active,button.run:active{transform:translateY(1px)}
+  button.run{background:linear-gradient(90deg,#2de6e6,#1aa8d6);color:#042028;
+    box-shadow:0 0 22px -6px var(--glow),0 10px 26px -14px rgba(45,230,230,.6)}
+  button.run:hover{filter:brightness(1.08)}
+  .card{transition:border-color .15s ease,box-shadow .15s ease,transform .12s ease}
+  .card:hover{box-shadow:0 14px 34px -22px rgba(0,0,0,.9)}
+  .card.open{box-shadow:0 16px 40px -24px rgba(0,0,0,.9)}
+  .sev,.gpill{box-shadow:0 1px 2px rgba(0,0,0,.35);letter-spacing:.3px}
+  .donut{box-shadow:0 0 0 1px rgba(255,255,255,.05),inset 0 0 26px rgba(0,0,0,.4)}
+  .ring{box-shadow:inset 0 0 26px rgba(0,0,0,.4)}
+  .tile{transition:transform .12s ease,border-color .12s ease}
+  .tile:hover{transform:translateY(-2px);border-color:rgba(76,194,241,.3)}
+  .fchip{transition:transform .1s ease,border-color .12s}
+  .fchip:hover{border-color:var(--accent)}
+  .hostbar .fill{box-shadow:0 0 10px -2px rgba(227,56,75,.5)}
+  .view{animation:fade .28s ease}
+  .widget h3{display:flex;align-items:center;gap:8px}
+  .widget h3::before{content:"";width:3px;height:13px;border-radius:2px;background:var(--ice);display:inline-block;
+    box-shadow:0 0 10px var(--glow)}
+  .secttitle{position:relative;padding-left:12px}
+  .secttitle::before{content:"";position:absolute;left:0;top:2px;bottom:2px;width:3px;border-radius:2px;
+    background:var(--ice);box-shadow:0 0 10px var(--glow)}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#1c2b3b;border-radius:7px;border:2px solid transparent;background-clip:padding-box}
+  ::-webkit-scrollbar-thumb:hover{background:#26384b;background-clip:padding-box}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  /* hero posture panel */
+  .hero{display:grid;grid-template-columns:auto 1fr auto;gap:28px;align-items:center;
+    background:linear-gradient(120deg,#082230 0%,#0a1826 55%,#0c1030 100%);
+    border:1px solid var(--line);border-radius:16px;padding:22px 28px;margin-bottom:16px;
+    box-shadow:inset 0 0 60px rgba(45,230,230,.05),0 20px 50px -30px rgba(0,0,0,.9);position:relative;overflow:hidden}
+  .hero::after{content:"";position:absolute;right:-40px;top:-40px;width:260px;height:260px;
+    background:radial-gradient(circle,rgba(45,230,230,.16),transparent 70%)}
+  .hero::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+    background-image:linear-gradient(90deg,rgba(45,230,230,.05) 1px,transparent 1px);background-size:36px 100%}
+  .hero .gauge{width:132px;height:132px;border-radius:50%;display:grid;place-items:center;position:relative;z-index:1}
+  .hero .gauge .inner{width:100px;height:100px;border-radius:50%;background:#0d1826;display:grid;place-items:center;text-align:center}
+  .hero .gauge .g{font-size:38px;font-weight:800;line-height:1}
+  .hero .gauge .s{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+  .hero .mid{z-index:1}
+  .hero .posture{font-size:22px;font-weight:800;margin-bottom:4px}
+  .hero .pdesc{color:var(--muted);font-size:13px;max-width:460px}
+  .hero .mini{display:flex;gap:26px;margin-top:14px}
+  .hero .mini div span{display:block}
+  .hero .mini .mv{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+  .hero .mini .ml{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+  .hero .cwrap{text-align:center;z-index:1}
+  .hero .cwrap .ring2{width:92px;height:92px;border-radius:50%;display:grid;place-items:center}
+  .hero .cwrap .ring2 .inner{width:68px;height:68px;border-radius:50%;background:#0d1826;display:grid;place-items:center}
+  .hero .cwrap .ring2 .cv{font-size:20px;font-weight:800}
+  .hero .cwrap .cl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:6px}
+
+  /* compliance controls */
+  .ctrl{display:flex;align-items:center;gap:11px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
+  .ctrl:first-child{border-top:none}
+  .ctrl .ico{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;flex:none}
+  .ctrl .ico.ok{background:rgba(54,179,126,.18);color:#4fd79e}
+  .ctrl .ico.no{background:rgba(224,87,106,.18);color:#ff8a98}
+  .ctrl .ct{flex:1}
+  .ctrl .cd{color:var(--muted);font-size:11.5px}
+  .owaspbar{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:12px}
+  .owaspbar .nm{width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+  .owaspbar .track{flex:1;height:9px;background:#0a1420;border-radius:5px;overflow:hidden}
+  .owaspbar .fill{height:100%;background:linear-gradient(90deg,var(--ice),var(--accent))}
+  .owaspbar .ct{width:26px;text-align:right;color:var(--muted)}
+
+  /* SOC-style radial network graph */
+  .netwrap{position:relative;background:radial-gradient(circle at 50% 45%, #0b1a2b 0%, #060c14 70%);
+    border:1px solid var(--line);border-radius:16px;overflow:hidden;min-height:620px;
+    box-shadow:inset 0 0 120px rgba(0,0,0,.6)}
+  .netwrap svg{display:block;width:100%;height:auto}
+  .netlegend{position:absolute;top:14px;left:16px;z-index:2;display:flex;gap:14px;flex-wrap:wrap;
+    background:rgba(8,16,26,.6);border:1px solid var(--line);border-radius:10px;padding:8px 12px;backdrop-filter:blur(4px)}
+  .netlegend .it{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+  .netlegend .sw{width:9px;height:9px;border-radius:50%}
+  @keyframes netpulse{0%,100%{opacity:.5}50%{opacity:1}}
+
+  /* SOC finishing: luminous rings, glass inputs, neon chips */
+  .donut,.ring,.hero .gauge,.hero .cwrap .ring2{box-shadow:0 0 0 1px rgba(45,230,230,.1),
+    0 0 40px -10px var(--glow),inset 0 0 26px rgba(0,0,0,.55)}
+  .ring .inner,.hero .gauge .inner,.hero .cwrap .ring2 .inner,.donut .inner{background:#06121d}
+  input[type=text],textarea,select,.search{background:rgba(5,14,22,.75);border-color:var(--line)}
+  input:focus,textarea:focus,select:focus{border-color:var(--ice);box-shadow:0 0 0 3px rgba(45,230,230,.14),0 0 18px -6px var(--glow)}
+  .fchip.active{background:var(--ice);color:#042028;box-shadow:0 0 16px -4px var(--glow)}
+  .btn.primary{background:var(--ice);color:#042028;box-shadow:0 0 16px -4px var(--glow)}
+  .tool .tag.bi{color:var(--ice);background:rgba(45,230,230,.12);border:1px solid rgba(45,230,230,.4)}
+  .tool .dot{box-shadow:0 0 8px -1px currentColor}
+  .gpill,.sev{text-shadow:0 0 10px rgba(0,0,0,.4)}
+  .navitem svg{transition:filter .15s}
+  .card{backdrop-filter:blur(6px)}
+  .card:hover{border-color:rgba(45,230,230,.25)}
+  .prog .spin{box-shadow:0 0 12px -2px var(--glow)}
+  .donut .inner .n{background:linear-gradient(180deg,#eafcff,#8fd7e2);-webkit-background-clip:text;
+    background-clip:text;-webkit-text-fill-color:transparent}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5l8-3z" fill="#2a0e13" stroke="#e3384b" stroke-width="1.4"/><path d="M8.5 12.5l2.5 2.5 4.5-5" stroke="#e3384b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <b>vuln<span>scan</span></b>
+    </div>
+    <div class="navitem active" data-view="dashboard" onclick="nav('dashboard')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+      Dashboard
+    </div>
+    <div class="navitem" data-view="network" onclick="nav('network')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="M10 10L6.5 7M14 10l3.5-3M10 14l-3.5 3M14 14l3.5 3"/></svg>
+      Network
+    </div>
+    <div class="navitem" data-view="assets" onclick="nav('assets')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg>
+      Assets
+    </div>
+    <div class="navitem" data-view="scan" onclick="nav('scan')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
+      New scan
+    </div>
+    <div class="navitem" data-view="vulns" onclick="nav('vulns')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 17l-5.5 2.5 1-6.3L3 8.9 9 8z"/></svg>
+      Vulnerabilities
+    </div>
+    <div class="navitem" data-view="compliance" onclick="nav('compliance')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/></svg>
+      Compliance
+    </div>
+    <div class="navitem" data-view="changes" onclick="nav('changes')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 7h10M7 7l3-3M7 7l3 3"/><path d="M17 17H7M17 17l-3-3M17 17l-3 3"/></svg>
+      Changes
+    </div>
+    <div class="navitem" data-view="schedules" onclick="nav('schedules')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3L2 6M19 3l3 3"/></svg>
+      Schedules
+    </div>
+    <div class="navitem" data-view="history" onclick="nav('history')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+      History
+    </div>
+    <div class="navitem" data-view="settings" onclick="nav('settings')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.5-2.4 1a7 7 0 0 0-1.7-1l-.3-2.5h-4l-.3 2.5a7 7 0 0 0-1.7 1l-2.4-1-2 3.5 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.5 2.4-1a7 7 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7 7 0 0 0 1.7-1l2.4 1 2-3.5-2-1.5a7 7 0 0 0 .1-1z"/></svg>
+      Settings
+    </div>
+    <div class="railfoot"><span id="railenv">loading...</span></div>
+  </nav>
+
+  <div class="content">
+    <div class="topbar"><h1 id="pagetitle">Security Overview</h1><span class="sub" id="pagesub"></span></div>
+
+    <!-- DASHBOARD -->
+    <div class="view active" id="view-dashboard">
+      <div class="hero" id="hero"></div>
+      <div class="kpis" id="kpis"></div>
+      <div class="grid">
+        <div class="widget"><h3>OWASP Top 10 exposure</h3><div id="w-owasp"></div></div>
+        <div class="widget"><h3>Compliance posture</h3><div id="w-compliance"></div></div>
+        <div class="widget"><h3>Severity distribution</h3><div id="w-donut"></div></div>
+        <div class="widget"><h3>Risk trend</h3><div id="w-trend"></div></div>
+        <div class="widget"><h3>Detected CVEs</h3><div id="w-cves"></div></div>
+        <div class="widget"><h3>Findings by scanner</h3><div id="w-source"></div></div>
+        <div class="widget"><h3>Top affected hosts</h3><div id="w-hosts"></div></div>
+        <div class="widget"><h3>Most frequent findings</h3><div id="w-findings"></div></div>
+        <div class="widget full"><h3>Recent scans</h3><div id="w-recent"></div></div>
+      </div>
+    </div>
+
+    <!-- NETWORK GRAPH -->
+    <div class="view" id="view-network">
+      <div class="netwrap" id="netwrap">
+        <div class="netlegend" id="netlegend"></div>
+        <div id="w-network"><div class="empty">Run scans to populate the network graph.</div></div>
+      </div>
+    </div>
+
+    <!-- ASSETS -->
+    <div class="view" id="view-assets">
+      <div class="widget full" style="grid-column:auto"><h3>Scanned assets</h3><div id="w-assets"></div></div>
+    </div>
+
+    <!-- NEW SCAN -->
+    <div class="view" id="view-scan">
+      <div class="scanwrap">
+        <div class="formcard">
+          <div class="field"><label>Target</label>
+            <input type="text" id="target" placeholder="192.168.1.10, a URL, or 192.168.1.0/24">
+            <div class="hint">host, IP, URL, or a CIDR range for a whole network</div></div>
+          <div class="field"><label>Authorized scope</label>
+            <textarea id="scope" placeholder="127.0.0.1&#10;192.168.1.0/24"></textarea>
+            <div class="hint">optional. Used only if scope enforcement is on in Settings</div></div>
+          <div class="field"><label>Scan profile</label>
+            <select id="profile" onchange="applyProfile()">
+              <option value="full">Full (all scanners)</option>
+              <option value="quick">Quick (built-in only)</option>
+              <option value="network">Network (ports and services)</option>
+              <option value="web">Web application</option>
+              <option value="tls">TLS and certificates</option>
+              <option value="dns">DNS and email auth</option>
+              <option value="credentialed">Credentialed (SSH)</option>
+            </select></div>
+          <div class="field"><label>Port depth</label>
+            <select id="portdepth">
+              <option value="common">Common ports (fast)</option>
+              <option value="full">All 65535 ports (deep, slow)</option>
+            </select></div>
+          <div class="field"><label>Report title (optional)</label>
+            <input type="text" id="title" placeholder="Security Assessment"></div>
+          <div class="field">
+            <label><input type="checkbox" id="sshon" onchange="document.getElementById('sshcreds').style.display=this.checked?'block':'none'" style="width:auto;vertical-align:middle"> Authenticated scan (SSH)</label>
+            <div id="sshcreds" style="display:none;margin-top:8px">
+              <input type="text" id="sshuser" placeholder="ssh username" style="margin-bottom:6px">
+              <input type="password" id="sshpass" placeholder="ssh password" style="margin-bottom:6px">
+              <input type="text" id="sshport" placeholder="ssh port (default 22)">
+              <div class="hint">credentials are used for this scan only and are never stored</div>
+            </div>
+          </div>
+          <div class="field">
+            <label><input type="checkbox" id="webauthon" onchange="document.getElementById('webauth').style.display=this.checked?'block':'none'" style="width:auto;vertical-align:middle"> Authenticated web scan</label>
+            <div id="webauth" style="display:none;margin-top:8px">
+              <input type="text" id="webcookie" placeholder="Cookie: session=..." style="margin-bottom:6px">
+              <input type="text" id="webauthz" placeholder="Authorization: Bearer ... or Basic ...">
+              <div class="hint">Sent with web requests so content behind a login is scanned. Used for this scan only.</div>
+            </div>
+          </div>
+          <div class="field"><label>Scanners</label><div class="tools" id="tools"></div></div>
+          <button class="run" id="runbtn" onclick="startScan()">Run scan</button>
+          <div class="warnbox" id="warn"></div>
+        </div>
+        <div id="scanmain"><div class="empty">Configure a scan and run it. Progress and results appear here.</div></div>
+      </div>
+    </div>
+
+    <!-- VULNERABILITIES -->
+    <div class="view" id="view-vulns">
+      <div class="widget full" style="grid-column:auto">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px">
+          <h3 style="margin:0">All vulnerabilities</h3>
+          <span class="spacer" style="flex:1"></span>
+          <a class="btn" href="/api/findings.csv">Export CSV</a>
+        </div>
+        <div class="filterbar" id="vfilter"></div>
+        <input class="search" id="vsearch" placeholder="search title, host, CVE, source..." oninput="renderVulns()">
+        <div id="w-vulns"></div>
+      </div>
+    </div>
+
+    <!-- COMPLIANCE -->
+    <div class="view" id="view-compliance">
+      <div class="widget full" style="grid-column:auto"><h3>Compliance controls (most recent scan)</h3><div id="w-compliance-full"></div></div>
+    </div>
+
+    <!-- CHANGES -->
+    <div class="view" id="view-changes">
+      <div class="widget full" style="grid-column:auto">
+        <h3>Compare a target's two most recent scans</h3>
+        <select id="cmptarget" onchange="loadCompare()" style="max-width:360px;margin-bottom:12px"></select>
+        <div id="w-changes"><div class="empty">Pick a target scanned at least twice.</div></div>
+      </div>
+    </div>
+
+    <!-- SCHEDULES -->
+    <div class="view" id="view-schedules">
+      <div class="scanwrap">
+        <div class="formcard">
+          <div class="field"><label>Target</label><input type="text" id="sch_target" placeholder="192.168.1.0/24 or a host"></div>
+          <div class="field"><label>Authorized scope</label><textarea id="sch_scope" placeholder="192.168.1.0/24"></textarea></div>
+          <div class="field"><label>Interval (minutes)</label><input type="text" id="sch_interval" placeholder="60"></div>
+          <div class="field"><label>Title (optional)</label><input type="text" id="sch_title" placeholder="Nightly sweep"></div>
+          <button class="run" onclick="addSchedule()">Create schedule</button>
+          <div class="warnbox" id="sch_warn"></div>
+          <div class="hint" style="margin-top:10px">Scheduled scans use the full built-in engine and run in the background while the console is open.</div>
+        </div>
+        <div class="widget" style="height:fit-content"><h3>Active schedules</h3><div id="w-schedules"></div></div>
+      </div>
+    </div>
+
+    <!-- HISTORY -->
+    <div class="view" id="view-history">
+      <div class="widget full" style="grid-column:auto"><div id="w-history"></div></div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="view" id="view-settings">
+      <div class="formcard" style="max-width:520px">
+        <div class="field"><label>Organization</label><input type="text" id="set_org" placeholder="Your organization"></div>
+        <div class="field"><label>Assessor</label><input type="text" id="set_assessor" placeholder="Ahsan"></div>
+        <div class="field"><label>Alert webhook URL</label>
+          <input type="text" id="set_webhook" placeholder="https://hooks.example.com/...">
+          <div class="hint">A JSON summary is POSTed here when a scan finds something. Works with Slack, Teams, Discord or any endpoint.</div></div>
+        <div class="field"><label>Alert when</label>
+          <select id="set_alert">
+            <option value="new">A scan has new findings vs the previous scan</option>
+            <option value="all">Any scan completes with findings</option>
+          </select></div>
+        <div class="field">
+          <label><input type="checkbox" id="set_enrich" style="width:auto;vertical-align:middle"> Enrich CVEs online (NVD)</label>
+          <div class="hint">Looks up live CVSS scores from the National Vulnerability Database for detected CVEs, cached locally. Needs internet access; off by default.</div>
+        </div>
+        <div class="field"><label>Connection timeout (seconds)</label>
+          <input type="text" id="set_timeout" placeholder="4">
+          <div class="hint">Raise this (for example to 8 or 10) if scanning hosts over a slow or high-latency link, so a slow connection is not misread as unreachable.</div>
+        </div>
+        <div class="field">
+          <label><input type="checkbox" id="set_scope" style="width:auto;vertical-align:middle"> Enforce scope allow-list</label>
+          <div class="hint">When on, a target is refused unless it matches the scope box. When off, any target you enter is scanned. Only scan systems you own or are authorized to test.</div>
+        </div>
+        <div style="display:flex;gap:9px">
+          <button class="run" style="flex:1" onclick="saveSettings()">Save settings</button>
+          <button class="btn" onclick="testWebhook()">Test webhook</button>
+        </div>
+        <div class="warnbox" id="set_msg" style="background:#0d2219;border-color:#1f6b4a;color:#8fe0b4"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+const SEV=["critical","high","medium","low","info"];
+const BUILTIN=new Set(["portscan","tlscheck","webcheck"]);
+let COLORS={critical:"#e0576a",high:"#e6834f",medium:"#e3bb55",low:"#4f9fb8",info:"#7f90a2"};
+let PROFILES={}, pollTimer=null, lastState=null, curFilter="all", curSearch="", dashTimer=null;
+const TITLES={dashboard:["Security Overview",""],network:["Network",""],assets:["Assets",""],scan:["New Scan",""],vulns:["Vulnerabilities",""],compliance:["Compliance",""],changes:["Changes",""],schedules:["Scheduled Scans",""],history:["Scan History",""],settings:["Settings",""]};
+let VULNS=[], vfilter="all";
+
+async function j(u,o){const r=await fetch(u,o);return r.json();}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function toast(msg,type){const t=document.getElementById("toast");const el=document.createElement("div");el.className="toast"+(type==="err"?" err":"");el.textContent=msg;t.appendChild(el);setTimeout(()=>el.remove(),5000);}
+
+function nav(v){
+  document.querySelectorAll('.navitem').forEach(n=>n.classList.toggle('active',n.dataset.view===v));
+  document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));
+  document.getElementById('view-'+v).classList.add('active');
+  document.getElementById('pagetitle').textContent=TITLES[v][0];
+  if(dashTimer){clearInterval(dashTimer);dashTimer=null;}
+  if(v==='dashboard'){ loadDashboard(); dashTimer=setInterval(loadDashboard,12000); }
+  if(v==='assets') loadAssets();
+  if(v==='history') loadHistory();
+  if(v==='changes') loadTargets();
+  if(v==='schedules') loadSchedules();
+  if(v==='settings') loadSettings();
+  if(v==='compliance') loadCompliance();
+  if(v==='vulns') loadVulns();
+  if(v==='network') loadNetwork();
+}
+async function loadNetwork(){
+  const hosts=await j("/api/assets");
+  const leg=["critical","high","medium","low","info"].map(k=>`<span class="it"><span class="sw" style="background:${COLORS[k]}"></span>${k}</span>`).join("")+`<span class="it"><span class="sw" style="background:#4cc2f1"></span>scanner</span>`;
+  document.getElementById("netlegend").innerHTML=leg;
+  const el=document.getElementById("w-network");
+  if(!hosts.length){el.innerHTML=`<div class="empty" style="padding:200px 0">No hosts scanned yet. Run a scan to map your network.</div>`;return;}
+  el.innerHTML=networkSvg(hosts);
+}
+function networkSvg(hosts){
+  const W=1180,H=620,cx=W/2,cy=H/2;
+  const n=hosts.length;
+  // rings
+  let rings="";
+  [140,230,300].forEach((r,i)=>{rings+=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(76,194,241,0.08)" stroke-width="1"/>`;});
+  // node placement on 1-2 rings
+  let lines="",nodes="";
+  hosts.forEach((h,i)=>{
+    const ring = n<=10?210 : (i%2? 290:170);
+    const ang = (i/n)*Math.PI*2 - Math.PI/2;
+    const x=cx+ring*Math.cos(ang), y=cy+ring*Math.sin(ang);
+    const col=COLORS[h.worst]||COLORS.info;
+    const rad=Math.max(7,Math.min(22,7+Math.sqrt(h.findings||1)*2.2));
+    const dur=(2.5+ (i%5)*0.4).toFixed(1);
+    lines+=`<line x1="${cx}" y1="${cy}" x2="${x.toFixed(0)}" y2="${y.toFixed(0)}" stroke="${col}" stroke-opacity="0.25" stroke-width="1.3"/>`;
+    nodes+=`<g>
+      <circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${rad+8}" fill="${col}" opacity="0.14"><animate attributeName="opacity" values="0.05;0.2;0.05" dur="${dur}s" repeatCount="indefinite"/></circle>
+      <circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${rad}" fill="${col}" filter="url(#glow)"/>
+      <text x="${x.toFixed(0)}" y="${(y+rad+13).toFixed(0)}" text-anchor="middle" font-size="10.5" fill="#aebccb" font-family="monospace">${esc(h.host).slice(0,20)}</text>
+      <text x="${x.toFixed(0)}" y="${(y+4).toFixed(0)}" text-anchor="middle" font-size="9.5" fill="#04131f" font-weight="700">${h.findings}</text>
+    </g>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    <defs><filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      <radialGradient id="core"><stop offset="0%" stop-color="#9fe8ff"/><stop offset="100%" stop-color="#2f82b8"/></radialGradient></defs>
+    ${rings}${lines}
+    <circle cx="${cx}" cy="${cy}" r="42" fill="#0e2740" stroke="#4cc2f1" stroke-opacity="0.5"/>
+    <circle cx="${cx}" cy="${cy}" r="30" fill="url(#core)" filter="url(#glow)">
+      <animate attributeName="r" values="28;32;28" dur="3s" repeatCount="indefinite"/></circle>
+    <text x="${cx}" y="${cy+3}" text-anchor="middle" font-size="10" fill="#04131f" font-weight="800">SCAN</text>
+    ${nodes}</svg>`;
+}
+async function loadVulns(){ VULNS=await j("/api/findings"); renderVulns(); }
+function renderVulns(){
+  const q=(document.getElementById("vsearch")?.value||"").trim().toLowerCase();
+  const counts={all:VULNS.length}; SEV.forEach(k=>counts[k]=VULNS.filter(f=>f.severity===k).length);
+  const chip=(k,lbl)=>`<span class="fchip ${vfilter===k?'active':''}" style="${vfilter===k?'background:'+(k==='all'?'#2f82b8':COLORS[k]):''}" onclick="vfilter='${k}';renderVulns()">${lbl} ${counts[k]||0}</span>`;
+  document.getElementById("vfilter").innerHTML=chip('all','All')+SEV.filter(k=>counts[k]).map(k=>chip(k,k)).join("");
+  let rows=VULNS.filter(f=>(vfilter==='all'||f.severity===vfilter));
+  if(q) rows=rows.filter(f=>(f.title+' '+f.host+' '+f.location+' '+f.source_tool+' '+(f.cves||[]).join(' ')+' '+f.target).toLowerCase().includes(q));
+  if(!rows.length){document.getElementById("w-vulns").innerHTML=`<div class="empty">No matching findings.</div>`;return;}
+  let h=`<table class="tbl"><tr><th>Sev</th><th>Finding</th><th>Location</th><th>CVE</th><th>Source</th><th>Target</th></tr>`;
+  rows.slice(0,500).forEach(f=>{
+    h+=`<tr><td><span class="sev" style="background:${COLORS[f.severity]};color:#04131f">${f.severity.toUpperCase()}</span></td>
+      <td>${esc(f.title)}${f.kev?' <span class="badge kev">KEV</span>':''}</td>
+      <td class="mono" style="font-size:11px">${esc(f.location)}</td>
+      <td class="mono" style="font-size:11px">${(f.cves||[]).slice(0,2).join(', ')||'—'}${f.cvss?` <span style="color:var(--muted)">(${f.cvss})</span>`:''}</td>
+      <td>${esc(f.source_tool)}</td><td class="mono" style="font-size:11px">${esc(f.target)}</td></tr>`;
+  });
+  h+=`</table>`;
+  if(rows.length>500) h+=`<div class="hint" style="margin-top:8px">Showing 500 of ${rows.length}. Use search to narrow, or export CSV for all.</div>`;
+  document.getElementById("w-vulns").innerHTML=h;
+}
+function complianceList(c){
+  if(!c.enough) return `<div class="empty">Run a scan to assess compliance.</div>`;
+  const cc=c.score>=80?"#36b37e":c.score>=50?COLORS.medium:COLORS.critical;
+  let h=`<div style="margin-bottom:14px;font-size:14px"><b style="color:${cc};font-size:20px">${c.score}%</b> compliant — ${c.passed} of ${c.total} controls passed${c.target?` on <span class="mono">${esc(c.target)}</span>`:""}</div>`;
+  c.controls.forEach(ct=>{h+=`<div class="ctrl"><span class="ico ${ct.passed?'ok':'no'}">${ct.passed?'&#10003;':'&#10007;'}</span><span class="ct">${esc(ct.title)}</span><span class="cd">${esc(ct.detail)}</span></div>`;});
+  return h;
+}
+async function loadCompliance(){
+  const c=await j("/api/compliance");
+  document.getElementById("w-compliance-full").innerHTML=complianceList(c);
+}
+
+async function init(){
+  COLORS=await j("/api/colors"); PROFILES=await j("/api/profiles");
+  const tools=await j("/api/tools"); const cfg=await j("/api/config");
+  document.getElementById("scope").value=(cfg.scope||[]).join("\n");
+  const avail=tools.filter(t=>t.available).length;
+  document.getElementById("railenv").innerHTML=`<b>${avail}</b> of ${tools.length} scanners ready`;
+  const box=document.getElementById("tools"); box.innerHTML="";
+  tools.forEach(t=>{
+    const row=document.createElement("label"); row.className="tool"+(t.available?"":" off");
+    const tag=t.builtin?`<span class="tag bi">built-in</span>`:`<span class="tag cat">${esc(t.category)}</span>`;
+    row.innerHTML=`<input type="checkbox" value="${t.name}" ${t.available?"checked":""}>
+      <span class="dot" style="background:${t.available?'var(--ok)':'transparent'};${t.available?'':'border:1px solid #55637a'}"></span>
+      <span class="nm">${esc(t.name)}</span>${tag}
+      ${t.available?"":`<span class="why">${esc(t.detail)}</span>`}`;
+    box.appendChild(row);
+  });
+  loadDashboard();
+}
+
+/* ---------------- DASHBOARD ---------------- */
+function conic(counts,total){
+  if(!total) return "#1b2a3a";
+  let a=0,stops=[];
+  SEV.forEach(k=>{const n=counts[k]||0;if(!n)return;const b=a+n/total*360;stops.push(`${COLORS[k]} ${a}deg ${b}deg`);a=b;});
+  return `conic-gradient(${stops.join(",")})`;
+}
+function gradeColor(s){return s>=80?COLORS.critical:s>=60?COLORS.high:s>=40?COLORS.medium:"#36b37e";}
+function postureLabel(s){return s>=80?"Critical exposure":s>=60?"High risk":s>=40?"Elevated risk":s>=20?"Moderate":"Healthy";}
+function countUp(el,to){let cur=0;const step=Math.max(1,Math.round(to/18));const t=setInterval(()=>{cur+=step;if(cur>=to){cur=to;clearInterval(t);}el.textContent=cur;},22);}
+function animateNums(root){root.querySelectorAll("[data-count]").forEach(e=>countUp(e,parseInt(e.dataset.count)||0));}
+
+async function loadDashboard(){
+  const [d,c]=await Promise.all([j("/api/dashboard"),j("/api/compliance")]);
+
+  // hero posture panel
+  const risk=d.avg_risk||0; const gc=gradeColor(risk);
+  const cscore=c.enough?c.score:100; const cc=cscore>=80?"#36b37e":cscore>=50?COLORS.medium:COLORS.critical;
+  document.getElementById("hero").innerHTML=`
+    <div class="gauge" style="background:conic-gradient(${gc} ${Math.round(risk*3.6)}deg,#1b2a3a 0)"><div class="inner"><div><div class="g" style="color:${gc}">${risk}</div><div class="s">risk</div></div></div></div>
+    <div class="mid"><div class="posture" style="color:${gc}">${postureLabel(risk)}</div>
+      <div class="pdesc">Across ${d.scans} scan(s) of ${d.hosts} host(s), ${d.total_findings} findings were identified, ${d.severity.critical} critical and ${d.severity.high} high. ${d.cve} known CVE(s) detected.</div>
+      <div class="mini">
+        <div><span class="mv" data-count="${d.severity.critical}" style="color:${COLORS.critical}">0</span><span class="ml">Critical</span></div>
+        <div><span class="mv" data-count="${d.severity.high}" style="color:${COLORS.high}">0</span><span class="ml">High</span></div>
+        <div><span class="mv" data-count="${d.kev}">0</span><span class="ml">KEV</span></div>
+        <div><span class="mv" data-count="${d.cve}">0</span><span class="ml">CVEs</span></div>
+      </div>
+    </div>
+    <div class="cwrap"><div class="ring2" style="background:conic-gradient(${cc} ${Math.round(cscore*3.6)}deg,#1b2a3a 0)"><div class="inner"><div class="cv" style="color:${cc}">${cscore}%</div></div></div><div class="cl">Compliance</div></div>`;
+
+  const kpi=(n,l,cls="")=>`<div class="kpi ${cls}"><div class="n" data-count="${n}">0</div><div class="l">${l}</div></div>`;
+  document.getElementById("kpis").innerHTML=
+    kpi(d.scans,"Scans run")+kpi(d.hosts,"Hosts")+kpi(d.total_findings,"Findings")+
+    kpi(d.severity.critical,"Critical","crit brand")+kpi(d.severity.high,"High","high")+
+    kpi(d.cve,"CVEs found");
+  animateNums(document.getElementById("hero")); animateNums(document.getElementById("kpis"));
+
+  // OWASP exposure
+  const ow=d.by_owasp||[]; const mo=Math.max(1,...ow.map(x=>x.n));
+  document.getElementById("w-owasp").innerHTML= ow.length?
+    ow.map(x=>`<div class="owaspbar"><span class="nm">${esc(x.owasp)}</span><span class="track"><span class="fill" style="width:${Math.round(x.n/mo*100)}%"></span></span><span class="ct">${x.n}</span></div>`).join("")
+    :`<div class="empty">No OWASP-mapped findings yet</div>`;
+
+  // compliance mini
+  document.getElementById("w-compliance").innerHTML= c.enough?
+    `<div style="display:flex;align-items:center;gap:18px"><div class="ring2" style="width:84px;height:84px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(${cc} ${Math.round(c.score*3.6)}deg,#1b2a3a 0)"><div style="width:62px;height:62px;border-radius:50%;background:var(--panel);display:grid;place-items:center;font-weight:800;color:${cc}">${c.score}%</div></div>
+      <div><div style="font-size:15px;font-weight:700">${c.passed} of ${c.total} controls passed</div><div class="hint">Based on the most recent scan. See the Compliance tab for details.</div></div></div>`
+    :`<div class="empty">Run a scan to assess compliance</div>`;
+
+  // donut
+  const tot=d.total_findings;
+  const leg=SEV.map(k=>`<div class="row"><span class="sw" style="background:${COLORS[k]}"></span>${k}<span class="ct">${d.severity[k]||0}</span></div>`).join("");
+  document.getElementById("w-donut").innerHTML= tot?
+    `<div class="donutwrap"><div class="donut" style="background:${conic(d.severity,tot)}"><div class="inner"><div><div class="n">${tot}</div><div class="l">findings</div></div></div></div><div class="leg">${leg}</div></div>`
+    :`<div class="empty">No findings yet</div>`;
+
+  // trend line
+  document.getElementById("w-trend").innerHTML=trendSvg(d.trend);
+
+  // detected CVEs
+  document.getElementById("w-cves").innerHTML= (d.cves&&d.cves.length)?
+    `<div class="tflist">`+d.cves.map(v=>`<div class="row"><span class="dot" style="background:${COLORS[v.severity]}"></span><span class="ti mono">${esc(v.cve)}${v.kev?' <span class="badge kev">KEV</span>':''}</span><span class="ct">${v.n}</span></div>`).join("")+`</div>`
+    :`<div class="empty">No CVEs detected yet</div>`;
+
+  // findings by scanner
+  const bs=d.by_source||[]; const ms=Math.max(1,...bs.map(x=>x.n));
+  document.getElementById("w-source").innerHTML= bs.length?
+    bs.map(x=>`<div class="hostbar"><span class="nm">${esc(x.source)}</span><span class="track"><span class="fill" style="background:linear-gradient(90deg,var(--ice),var(--accent));width:${Math.round(x.n/ms*100)}%"></span></span><span class="ct">${x.n}</span></div>`).join("")
+    :`<div class="empty">No data yet</div>`;
+
+  // top hosts
+  const mh=Math.max(1,...d.top_hosts.map(h=>h.n));
+  document.getElementById("w-hosts").innerHTML= d.top_hosts.length?
+    d.top_hosts.map(h=>`<div class="hostbar"><span class="nm">${esc(h.host)}</span><span class="track"><span class="fill" style="width:${Math.round(h.n/mh*100)}%"></span></span><span class="ct">${h.n}</span></div>`).join("")
+    :`<div class="empty">No data yet</div>`;
+
+  // top findings
+  document.getElementById("w-findings").innerHTML= d.top_findings.length?
+    `<div class="tflist">`+d.top_findings.map(f=>`<div class="row"><span class="dot" style="background:${COLORS[f.severity]}"></span><span class="ti">${esc(f.title)}</span><span class="ct">${f.n}</span></div>`).join("")+`</div>`
+    :`<div class="empty">No data yet</div>`;
+
+  // recent
+  document.getElementById("w-recent").innerHTML=recentTable(d.trend.slice().reverse());
+}
+function trendSvg(trend){
+  if(!trend||trend.length<2) return `<div class="empty">Run a few scans to see the trend</div>`;
+  const W=560,H=150,pad=24;
+  const xs=(i)=>pad+i*(W-2*pad)/(trend.length-1);
+  const ys=(v)=>H-pad-(v/100)*(H-2*pad);
+  const pts=trend.map((t,i)=>`${xs(i).toFixed(1)},${ys(t.risk_score).toFixed(1)}`).join(" ");
+  const dots=trend.map((t,i)=>{const col=t.risk_score>=80?COLORS.critical:t.risk_score>=60?COLORS.high:t.risk_score>=40?COLORS.medium:"#36b37e";return `<circle cx="${xs(i).toFixed(1)}" cy="${ys(t.risk_score).toFixed(1)}" r="3.5" fill="${col}"/>`;}).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%"><line x1="${pad}" y1="${H-pad}" x2="${W-pad}" y2="${H-pad}" stroke="rgba(255,255,255,.1)"/>
+    <polyline points="${pts}" fill="none" stroke="var(--ice)" stroke-width="2"/>${dots}
+    <text x="${pad}" y="14" fill="#8294a6" font-size="10">risk score over last ${trend.length} scans</text></svg>`;
+}
+function recentTable(rows){
+  if(!rows.length) return `<div class="empty">No scans yet</div>`;
+  let h=`<table class="tbl"><tr><th>Target</th><th>When</th><th>Findings</th><th>Risk</th><th>Grade</th><th></th></tr>`;
+  rows.forEach(r=>{const gc=r.risk_score>=80?COLORS.critical:r.risk_score>=60?COLORS.high:r.risk_score>=40?COLORS.medium:"#36b37e";
+    h+=`<tr><td class="mono">${esc(r.target)}</td><td>${esc((r.started||'').replace('T',' ').slice(0,16))}</td><td>${r.n}</td><td>${r.risk_score}</td>
+      <td><span class="gpill" style="background:${gc}">${r.grade}</span></td></tr>`;});
+  return h+`</table>`;
+}
+
+/* ---------------- SCAN ---------------- */
+function selectedRunners(){return [...document.querySelectorAll('#tools input:checked')].map(c=>c.value);}
+function applyProfile(){const p=document.getElementById("profile").value;const set=new Set(PROFILES[p]||[]);document.querySelectorAll('#tools input').forEach(c=>c.checked=set.has(c.value));}
+function showWarn(m){const w=document.getElementById("warn");w.textContent=m;w.style.display="block";}
+async function startScan(){
+  const target=document.getElementById("target").value.trim();
+  document.getElementById("warn").style.display="none";
+  if(!target){showWarn("Enter a target first.");return;}
+  const scope=document.getElementById("scope").value.split("\n").map(s=>s.trim()).filter(Boolean);
+  const runners=selectedRunners(); if(!runners.length){showWarn("Select at least one scanner.");return;}
+  const btn=document.getElementById("runbtn");btn.disabled=true;btn.textContent="Starting...";
+  const port_profile=document.getElementById("portdepth").value;
+  let ssh=null;
+  if(document.getElementById("sshon").checked && document.getElementById("sshuser").value.trim()){
+    ssh={username:document.getElementById("sshuser").value.trim(),password:document.getElementById("sshpass").value,port:parseInt(document.getElementById("sshport").value)||22};
+  }
+  let http_auth=null;
+  if(document.getElementById("webauthon").checked){
+    http_auth={cookie:document.getElementById("webcookie").value.trim(),authorization:document.getElementById("webauthz").value.trim()};
+  }
+  const res=await j("/api/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({target,scope,runners,port_profile,ssh,http_auth,title:document.getElementById("title").value})});
+  btn.disabled=false;btn.textContent="Run scan";
+  if(res.error){showWarn(res.error);return;}
+  curFilter="all";poll(res.scan_id);
+}
+function poll(id){
+  if(pollTimer)clearInterval(pollTimer);
+  let wasRunning=false;
+  const tick=async()=>{const s=await j("/api/scan/"+id);lastState=s;renderScan(s);
+    if(s.state==="running")wasRunning=true;
+    if(s.state==="done"||s.state==="error"){clearInterval(pollTimer);
+      if(s.state==="done"){const n=(s.findings||[]).length;toast(`Scan complete: ${n} finding${n!==1?'s':''} on ${s.target}`);}
+      else{toast("Scan failed: "+(s.error||"error"),"err");}
+    }};
+  tick();pollTimer=setInterval(tick,1500);
+}
+function renderScan(s){
+  const m=document.getElementById("scanmain");
+  if(s.state==="error"){m.innerHTML=`<div class="prog fade"><h3 class="err">Scan failed</h3><div class="sub">${esc(s.error||"")}</div></div>`;return;}
+  let html=`<div class="prog fade"><h3>${esc(s.title)}</h3><div class="sub">${esc(s.target)} &middot; ${s.state==="running"?"scanning":"complete"}</div>`;
+  (s.tools||[]).forEach(t=>{let ic,tx;
+    if(t.state==="done"){ic=`<span class="chk">&#10003;</span>`;tx=`${t.findings} findings`;}
+    else if(t.state==="skipped"){ic=`<span class="skp">&#8212;</span>`;tx=`skipped: ${esc(t.detail||"")}`;}
+    else if(t.state==="error"){ic=`<span class="err">&#10007;</span>`;tx=`error: ${esc(t.detail||"")}`;}
+    else{ic=`<span class="spin"></span>`;tx="running...";}
+    html+=`<div class="prow">${ic}<span class="nm">${t.name}</span><span class="st">${tx}</span></div>`;});
+  html+=`</div>`;
+  if(s.state==="done"){html+=summaryBlock(s)+compliancePanel(s)+findingsBlock(s);}
+  m.innerHTML=html; if(s.state==="done"){applyFilter();}
+}
+function summaryBlock(s){
+  const c=s.counts||{};const total=SEV.reduce((a,k)=>a+(c[k]||0),0);
+  const gcolor=s.risk_score>=80?COLORS.critical:s.risk_score>=60?COLORS.high:s.risk_score>=40?COLORS.medium:"#36b37e";
+  const deg=Math.round((s.risk_score||0)*3.6);
+  const tiles=SEV.map(k=>`<div class="tile" onclick="setFilter('${(c[k]||0)?k:'all'}')"><div class="n" style="color:${COLORS[k]}">${c[k]||0}</div><div class="l">${k}</div></div>`).join("");
+  let dl=s.has_pdf?`<a class="btn primary" href="/api/scan/${s.id}/report.pdf">Download PDF</a>`:`<a class="btn primary" href="/api/scan/${s.id}/report.html" target="_blank">Open report (Save as PDF)</a>`;
+  let note=s.has_pdf?"":`<div class="pdfnote">PDF engine not available here, so open the HTML report and use its "Save as PDF" button.</div>`;
+  return `<div class="summary fade"><div class="ring" style="background:conic-gradient(${gcolor} ${deg}deg,#1b2a3a ${deg}deg)"><div class="inner"><div><div class="grade" style="color:${gcolor}">${s.grade}</div><div class="score">${s.risk_score}/100</div></div></div></div>
+    <div><div class="sumhead" style="color:var(--muted);margin-bottom:10px"><b style="color:var(--text);font-size:15px">${total} findings</b> across ${(s.hosts||[]).length} host(s) &middot; grade ${s.grade}</div>
+    <div class="tiles">${tiles}</div><div class="actions">${dl}
+    <a class="btn" href="/api/scan/${s.id}/report.html" target="_blank">Open HTML</a>
+    <a class="btn" href="/api/scan/${s.id}/findings.json" target="_blank">JSON</a>
+    <a class="btn" href="/api/scan/${s.id}/findings.csv">CSV</a></div>${note}</div></div>`;
+}
+function compliancePanel(s){
+  const c=s.compliance; if(!c) return "";
+  const cc=c.score>=80?"#36b37e":c.score>=50?COLORS.medium:COLORS.critical;
+  const items=c.controls.map(ct=>`<span class="badge" style="border-color:${ct.passed?'rgba(54,179,126,.4)':'rgba(224,87,106,.4)'};color:${ct.passed?'#4fd79e':'#ff8a98'}">${ct.passed?'&#10003;':'&#10007;'} ${esc(ct.title)}</span>`).join(" ");
+  return `<div class="prog fade"><h3>Compliance <span style="color:${cc};float:right">${c.score}% &middot; ${c.passed}/${c.total}</span></h3><div style="margin-top:8px">${items}</div></div>`;
+}
+function findingsBlock(s){
+  const f=s.findings||[];const c=s.counts||{};
+  if(!f.length)return `<div class="prog fade" style="text-align:center;color:var(--ok)">No findings within scope.</div>`;
+  let chips=`<span class="fchip ${curFilter==='all'?'active':''}" style="${curFilter==='all'?'background:#2f82b8':''}" onclick="setFilter('all')">All ${f.length}</span>`;
+  chips+=SEV.filter(k=>c[k]).map(k=>`<span class="fchip ${curFilter===k?'active':''}" style="${curFilter===k?'background:'+COLORS[k]:''}" onclick="setFilter('${k}')">${k} ${c[k]}</span>`).join("");
+  let cards="";
+  f.forEach(x=>{const col=COLORS[x.severity];const cves=(x.cves||[]).slice(0,4).map(v=>`<span class="badge">${v}</span>`).join("");
+    cards+=`<div class="card" data-sev="${x.severity}" style="border-left-color:${col}"><div class="hd" onclick="this.parentNode.classList.toggle('open')">
+      <span class="sev" style="background:${col}">${x.severity.toUpperCase()}</span><span class="ti">${esc(x.title)}</span><span class="loc">${esc(x.location)}</span><span class="exp">&#9662;</span></div>
+      <div class="body"><div class="badges">${x.kev?'<span class="badge kev">KEV · EXPLOITED</span>':''}${x.cvss?`<span class="badge cvss">CVSS ${x.cvss}</span>`:''}${cves}${x.cwe?`<span class="badge">${x.cwe}</span>`:''}${x.owasp?`<span class="badge">${esc(x.owasp)}</span>`:''}<span class="badge">src: ${esc(x.source_tool)}</span></div>
+      ${x.description?`<div class="desc">${esc(x.description)}</div>`:''}${x.evidence?`<div class="ev">${esc(x.evidence)}</div>`:''}${x.remediation?`<div class="rem"><b>Remediation.</b> ${esc(x.remediation)}</div>`:''}</div></div>`;});
+  return `<div class="secttitle">Findings</div><div class="filterbar">${chips}</div>
+    <input class="search" id="fsearch" placeholder="search findings, hosts, CVEs..." oninput="applyFilter()" value="${esc(curSearch)}">
+    <div id="cards">${cards}</div>`;
+}
+function setFilter(k){curFilter=k;if(lastState)renderScan(lastState);
+  const fs=document.getElementById("fsearch");if(fs){fs.value=curSearch;}}
+function applyFilter(){
+  const fs=document.getElementById("fsearch");curSearch=fs?fs.value:"";
+  const q=curSearch.trim().toLowerCase();
+  document.querySelectorAll('#cards .card').forEach(c=>{
+    const okSev=(curFilter==="all"||c.dataset.sev===curFilter);
+    const okTxt=!q||c.textContent.toLowerCase().includes(q);
+    c.style.display=(okSev&&okTxt)?"":"none";});
+}
+
+/* ---------------- ASSETS ---------------- */
+async function loadAssets(){
+  const rows=await j("/api/assets");
+  if(!rows.length){document.getElementById("w-assets").innerHTML=`<div class="empty">No assets yet. Run a scan.</div>`;return;}
+  let h=`<table class="tbl"><tr><th>Host</th><th>Findings</th><th>Critical</th><th>High</th><th>Worst</th></tr>`;
+  rows.forEach(r=>{h+=`<tr><td class="mono">${esc(r.host)}</td><td>${r.findings}</td>
+    <td style="color:${COLORS.critical}">${r.critical||''}</td><td style="color:${COLORS.high}">${r.high||''}</td>
+    <td><span class="gpill" style="background:${COLORS[r.worst]}">${r.worst}</span></td></tr>`;});
+  document.getElementById("w-assets").innerHTML=h+`</table>`;
+}
+
+/* ---------------- HISTORY ---------------- */
+async function loadHistory(){
+  const rows=await j("/api/history");
+  if(!rows.length){document.getElementById("w-history").innerHTML=`<div class="empty">No scans yet. Run one from New Scan.</div>`;return;}
+  let h=`<table class="tbl"><tr><th>Target</th><th>When</th><th>Findings</th><th>Risk</th><th>Grade</th><th></th></tr>`;
+  rows.forEach(r=>{const gc=r.risk_score>=80?COLORS.critical:r.risk_score>=60?COLORS.high:r.risk_score>=40?COLORS.medium:"#36b37e";
+    h+=`<tr><td class="mono">${esc(r.target)}</td><td>${esc((r.started||'').replace('T',' ').slice(0,16))}</td><td>${r.n}</td><td>${r.risk_score}</td>
+      <td><span class="gpill" style="background:${gc}">${r.grade}</span></td>
+      <td><button class="delbtn" onclick="delScan(${r.id})">delete</button></td></tr>`;});
+  document.getElementById("w-history").innerHTML=h+`</table>`;
+}
+async function delScan(id){
+  await fetch("/api/history/"+id,{method:"DELETE"});
+  toast("Scan deleted"); loadHistory();
+}
+
+/* ---------------- CHANGES ---------------- */
+async function loadTargets(){
+  const rows=await j("/api/targets");
+  const sel=document.getElementById("cmptarget");
+  sel.innerHTML=rows.length?rows.map(r=>`<option value="${esc(r.target)}">${esc(r.target)} (${r.n} scans)</option>`).join(""):`<option value="">no targets with 2+ scans yet</option>`;
+  if(rows.length) loadCompare();
+  else document.getElementById("w-changes").innerHTML=`<div class="empty">Scan a target at least twice to compare.</div>`;
+}
+async function loadCompare(){
+  const t=document.getElementById("cmptarget").value; if(!t)return;
+  const d=await j("/api/compare?target="+encodeURIComponent(t));
+  if(!d.enough){document.getElementById("w-changes").innerHTML=`<div class="empty">Need two scans of this target.</div>`;return;}
+  const line=(f,sign,col)=>`<div class="tflist"><div class="row"><span class="dot" style="background:${COLORS[f.severity]}"></span><span style="color:${col};font-weight:700;width:14px">${sign}</span><span class="ti">${esc(f.title)}</span><span class="ct">${esc(f.location||f.host)}</span></div></div>`;
+  let h=`<div style="display:flex;gap:22px;margin-bottom:12px"><div><span class="kpi" style="display:inline-block"><span class="n" style="color:${COLORS.high}">${d.new.length}</span> <span class="l">new</span></span></div>
+    <div><span class="n" style="color:${COLORS.low}">${d.resolved.length}</span> <span class="l" style="display:inline">resolved</span></div>
+    <div><span class="n">${d.unchanged.length}</span> <span class="l" style="display:inline">unchanged</span></div></div>`;
+  if(d.new.length){h+=`<div class="secttitle">New findings</div>`+d.new.map(f=>line(f,"+","#e0576a")).join("");}
+  if(d.resolved.length){h+=`<div class="secttitle">Resolved findings</div>`+d.resolved.map(f=>line(f,"-","#36b37e")).join("");}
+  if(!d.new.length&&!d.resolved.length)h+=`<div class="empty" style="color:var(--ok)">No change between the two most recent scans.</div>`;
+  document.getElementById("w-changes").innerHTML=h;
+}
+
+/* ---------------- SCHEDULES ---------------- */
+async function loadSchedules(){
+  const rows=await j("/api/schedules");
+  if(!rows.length){document.getElementById("w-schedules").innerHTML=`<div class="empty">No schedules yet.</div>`;return;}
+  let h=`<table class="tbl"><tr><th>Target</th><th>Every</th><th>Next run</th><th></th></tr>`;
+  rows.forEach(r=>{h+=`<tr><td class="mono">${esc(r.target)}</td><td>${r.interval_minutes}m</td>
+    <td>${esc((r.next_run||'').replace('T',' ').slice(0,16))}</td>
+    <td><button class="delbtn" onclick="delSchedule(${r.id})">delete</button></td></tr>`;});
+  document.getElementById("w-schedules").innerHTML=h+`</table>`;
+}
+async function addSchedule(){
+  const target=document.getElementById("sch_target").value.trim();
+  const w=document.getElementById("sch_warn");w.style.display="none";
+  if(!target){w.textContent="Enter a target.";w.style.display="block";return;}
+  const scope=document.getElementById("sch_scope").value.split("\n").map(s=>s.trim()).filter(Boolean);
+  const interval_minutes=parseInt(document.getElementById("sch_interval").value)||60;
+  const res=await j("/api/schedules",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({target,scope,interval_minutes,title:document.getElementById("sch_title").value})});
+  if(res.error){w.textContent=res.error;w.style.display="block";return;}
+  toast("Schedule created"); document.getElementById("sch_target").value="";
+  loadSchedules();
+}
+async function delSchedule(id){await fetch("/api/schedules/"+id,{method:"DELETE"});toast("Schedule deleted");loadSchedules();}
+
+/* ---------------- SETTINGS ---------------- */
+async function loadSettings(){
+  const s=await j("/api/settings");
+  document.getElementById("set_org").value=s.organization||"";
+  document.getElementById("set_assessor").value=s.assessor||"";
+  document.getElementById("set_webhook").value=s.webhook_url||"";
+  document.getElementById("set_alert").value=s.alert_on||"new";
+  document.getElementById("set_enrich").checked=!!s.enrich_online;
+  document.getElementById("set_scope").checked=!!s.require_scope;
+  document.getElementById("set_timeout").value=s.connect_timeout||4;
+}
+function setMsg(m,ok){const e=document.getElementById("set_msg");e.textContent=m;e.style.display="block";
+  e.style.background=ok?"#0d2219":"#2a1416";e.style.borderColor=ok?"#1f6b4a":"#5a2630";e.style.color=ok?"#8fe0b4":"#f3c3c9";}
+async function saveSettings(){
+  const body={organization:document.getElementById("set_org").value,assessor:document.getElementById("set_assessor").value,
+    webhook_url:document.getElementById("set_webhook").value,alert_on:document.getElementById("set_alert").value,
+    enrich_online:document.getElementById("set_enrich").checked,
+    require_scope:document.getElementById("set_scope").checked,
+    connect_timeout:parseFloat(document.getElementById("set_timeout").value)||4};
+  await j("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  setMsg("Settings saved.",true); toast("Settings saved");
+}
+async function testWebhook(){
+  const url=document.getElementById("set_webhook").value.trim();
+  if(!url){setMsg("Enter a webhook URL first.",false);return;}
+  const r=await j("/api/settings/test-webhook",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({webhook_url:url})});
+  if(r.ok){setMsg("Test POST delivered to the webhook.",true);}else{setMsg("Webhook test failed: "+(r.error||"error"),false);}
+}
+init();
+dashTimer=setInterval(loadDashboard,12000);
+</script>
+</body>
+</html>

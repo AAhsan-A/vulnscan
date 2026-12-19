@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lab Host Assessment: 127.0.0.1</title>
+<style>
+  :root {
+    --navy:#0b1a2b; --ink:#13212f; --body:#2a3744; --muted:#6B7A8F;
+    --line:#e4e8ee; --panel:#f6f8fa; --accent:#2f6f9f; --ice:#38bdf8;
+    --crit:#9B1C2E; --high:#D1603D; --med:#D9A441; --low:#3E7C8F; --info:#6B7A8F;
+  }
+  @page {
+    size: A4; margin: 18mm 16mm 20mm 16mm;
+    @bottom-left { content: "Internal Lab"; font-family:"DejaVu Sans"; font-size:8pt; color:#9aa7b4; }
+    @bottom-center { content: "vulnscan report"; font-family:"DejaVu Sans"; font-size:8pt; color:#9aa7b4; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family:"DejaVu Sans"; font-size:8pt; color:#9aa7b4; }
+  }
+  @page cover {
+    margin:0;
+    @bottom-left { content:""; } @bottom-center { content:""; } @bottom-right { content:""; }
+  }
+  * { box-sizing:border-box; }
+  body { font-family:"DejaVu Sans", sans-serif; color:var(--body); font-size:10.2pt; line-height:1.5; margin:0; }
+  h1,h2,h3 { color:var(--ink); font-weight:700; margin:0; }
+  code, .mono { font-family:"DejaVu Sans Mono", monospace; }
+
+  /* ---------- COVER ---------- */
+  .cover { page:cover; height:297mm; width:210mm; position:relative; color:#fff;
+           background:linear-gradient(135deg,#0a1724 0%,#12294149 0%,#0e2338 55%,#0a1826 100%);
+           background-color:#0b1a2b; padding:34mm 24mm; }
+  .cover .grid-accent { position:absolute; top:0; left:0; right:0; height:6mm;
+           background:linear-gradient(90deg,var(--ice),#2f6f9f 55%,var(--amber,#f5a623)); }
+  .cover .kicker { letter-spacing:4px; font-size:10pt; text-transform:uppercase;
+           color:var(--ice); font-weight:700; }
+  .cover h1 { color:#fff; font-size:29pt; line-height:1.15; margin:10mm 0 4mm; max-width:118mm; }
+  .cover .target { font-family:"DejaVu Sans Mono"; font-size:13pt; color:#d7e3ef;
+           background:rgba(255,255,255,0.06); display:inline-block; padding:4px 12px;
+           border-radius:4px; border:1px solid rgba(255,255,255,0.12); }
+  .cover .ringwrap { position:absolute; right:24mm; top:30mm; width:46mm; text-align:center; }
+  .cover .ringwrap .cap { font-size:9pt; letter-spacing:2px; text-transform:uppercase;
+           color:rgba(255,255,255,0.6); margin-top:3mm; }
+  .cover .meta { position:absolute; bottom:30mm; left:24mm; right:24mm;
+           border-top:1px solid rgba(255,255,255,0.14); padding-top:7mm; }
+  .cover .meta table { width:100%; border-collapse:collapse; }
+  .cover .meta td { color:#c3d1de; font-size:9.5pt; padding:2.2mm 0; vertical-align:top; }
+  .cover .meta td.k { color:rgba(255,255,255,0.5); text-transform:uppercase;
+           letter-spacing:1.5px; font-size:8pt; width:32mm; }
+  .cover-sub { margin-top:7mm; color:#9fb2c4; font-size:10pt; letter-spacing:.3px; }
+  .chiprow { margin-top:6mm; }
+  .chip { display:inline-block; padding:5px 11px; border-radius:20px; font-size:9pt;
+          font-weight:700; margin:0 6px 6px 0; color:#fff; }
+
+  /* ---------- SECTIONS ---------- */
+  .section { margin:0 0 9mm; }
+  .section-head { border-left:4px solid var(--accent); padding-left:10px; margin-bottom:5mm; }
+  .section-head .n { font-size:8.5pt; letter-spacing:2px; color:var(--accent);
+           text-transform:uppercase; font-weight:700; }
+  .section-head h2 { font-size:16pt; }
+  p { margin:0 0 3mm; }
+
+  .two-col { display:table; width:100%; border-collapse:collapse; }
+  .two-col .c { display:table-cell; vertical-align:middle; }
+  .col-chart { width:42%; text-align:center; }
+  .col-text { width:58%; padding-left:10mm; }
+
+  .statline { display:table; width:100%; border-collapse:separate; border-spacing:4mm 0; margin:5mm 0; }
+  .stat { display:table-cell; width:20%; background:var(--panel); border:1px solid var(--line);
+          border-radius:7px; padding:4mm 3mm; text-align:center; }
+  .stat .num { font-size:20pt; font-weight:700; line-height:1; }
+  .stat .lbl { font-size:8pt; text-transform:uppercase; letter-spacing:1px; color:var(--muted); margin-top:2mm; }
+
+  table.data { width:100%; border-collapse:collapse; font-size:9pt; }
+  table.data th { text-align:left; background:var(--panel); color:var(--ink);
+          padding:3mm; border-bottom:2px solid var(--line); font-size:8.5pt;
+          text-transform:uppercase; letter-spacing:.5px; }
+  table.data td { padding:2.6mm 3mm; border-bottom:1px solid var(--line); vertical-align:top; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:11px; font-size:8pt;
+          font-weight:700; color:#fff; }
+  .ran { color:#2f8f6b; font-weight:700; }
+  .skip { color:#b06a2d; }
+
+  /* ---------- FINDINGS ---------- */
+  .sevhead { margin:7mm 0 3mm; padding-bottom:1.5mm; border-bottom:1px solid var(--line); }
+  .sevhead .dot { display:inline-block; width:11px; height:11px; border-radius:50%; vertical-align:middle; }
+  .sevhead h3 { display:inline-block; vertical-align:middle; margin-left:6px; font-size:12.5pt; }
+  .sevhead .ct { float:right; color:var(--muted); font-size:9.5pt; margin-top:2px; }
+
+  .card { border:1px solid var(--line); border-left-width:4px; border-radius:6px;
+          padding:4mm 4.5mm; margin:0 0 4mm; background:#fff; page-break-inside:avoid; }
+  .card .top { margin-bottom:2mm; }
+  .card .title { font-weight:700; color:var(--ink); font-size:11pt; }
+  .card .loc { font-family:"DejaVu Sans Mono"; font-size:8.6pt; color:var(--accent); }
+  .badges { margin:2mm 0; }
+  .badge { display:inline-block; font-size:7.6pt; font-weight:700; padding:1.5px 7px;
+           border-radius:4px; margin:0 5px 3px 0; border:1px solid var(--line);
+           color:#41515f; background:#fafbfc; }
+  .badge.sev { color:#fff; border:none; }
+  .badge.kev { background:#2a0b0e; color:#ffd7d9; border:none; }
+  .badge.cvss { background:#102234; color:#cfe2f3; border:none; }
+  .card .desc { font-size:9.4pt; margin:2mm 0; }
+  .evidence { font-family:"DejaVu Sans Mono"; font-size:8.3pt; background:#0e1b28; color:#cfe0ef;
+              padding:3mm; border-radius:5px; white-space:pre-wrap; word-break:break-word;
+              margin:2mm 0; max-height:none; }
+  .remedy { font-size:9pt; background:#eef6f0; border-left:3px solid #2f8f6b;
+            padding:2.4mm 3mm; border-radius:0 4px 4px 0; }
+  .remedy b { color:#1f6b4a; }
+  .nofind { background:#eef6f0; border:1px solid #cfe6d8; border-radius:6px; padding:5mm;
+            text-align:center; color:#1f6b4a; font-weight:700; }
+  .legend { font-size:8.5pt; color:var(--muted); margin-top:3mm; }
+  .legend .sw { display:inline-block; width:9px; height:9px; border-radius:2px;
+                vertical-align:middle; margin:0 3px 0 10px; }
+  .footnote { font-size:8.3pt; color:var(--muted); border-top:1px solid var(--line);
+              padding-top:3mm; margin-top:6mm; }
+</style>
+</head>
+<body>
+
+
+<div class="cover">
+  <div class="grid-accent"></div>
+  <div class="kicker">Vulnerability Assessment</div>
+  <h1>Lab Host Assessment: 127.0.0.1</h1>
+  <div class="target">https://127.0.0.1/</div>
+
+  <div class="ringwrap">
+    <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><circle cx="100.0" cy="100.0" r="80.0" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="22.0"/><circle cx="100.0" cy="100.0" r="80.0" fill="none" stroke="#9B1C2E" stroke-width="22.0" stroke-linecap="round" stroke-dasharray="442.34 502.65" transform="rotate(-90 100.0 100.0)"/><text x="100.0" y="94.0" text-anchor="middle" font-size="52" font-family="DejaVu Sans" fill="#ffffff" font-weight="700">F</text><text x="100.0" y="122.0" text-anchor="middle" font-size="15" font-family="DejaVu Sans" fill="rgba(255,255,255,0.75)">88/100</text></svg>
+    <div class="cap">Risk Grade</div>
+  </div>
+
+  <div class="chiprow">
+    
+      
+      <span class="chip" style="background:#9B1C2E">1 critical</span>
+      
+    
+      
+      <span class="chip" style="background:#D1603D">3 high</span>
+      
+    
+      
+      <span class="chip" style="background:#D9A441">2 medium</span>
+      
+    
+      
+      <span class="chip" style="background:#3E7C8F">10 low</span>
+      
+    
+      
+      <span class="chip" style="background:#6B7A8F">8 info</span>
+      
+    
+    
+  </div>
+
+  <div class="cover-sub">4 of 6 scanners executed  ·  24 findings  ·  1 host</div>
+
+  <div class="meta">
+    <table>
+      <tr><td class="k">Target</td><td>https://127.0.0.1/</td>
+          <td class="k">Assessor</td><td>A. Ahsan</td></tr>
+      <tr><td class="k">Organization</td><td>Internal Lab</td>
+          <td class="k">Findings</td><td>24</td></tr>
+      <tr><td class="k">Started</td><td>2026-12-18 17:15 UTC</td>
+          <td class="k">Completed</td><td>2026-12-18 17:17 UTC</td></tr>
+    </table>
+  </div>
+</div>
+
+
+<div class="section">
+  <div class="section-head"><div class="n">01</div><h2>Executive Summary</h2></div>
+  <p>This assessment of https://127.0.0.1/ identified 24 findings across 1 host. The most significant are 1 critical, 3 high, 2 medium. Critical and high severity items represent the clearest path to compromise and are recommended for remediation first. The overall risk posture is graded F (88/100).</p>
+
+  <div class="two-col">
+    <div class="c col-chart"><svg viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg"><circle cx="110.0" cy="110.0" r="83.6" fill="none" stroke="#eef1f5" stroke-width="30.800000000000004"/><path d="M 110.00 26.40 A 83.60 83.60 0 0 1 131.64 29.25" fill="none" stroke="#9B1C2E" stroke-width="30.800000000000004" stroke-linecap="butt"/><path d="M 131.64 29.25 A 83.60 83.60 0 0 1 182.40 68.20" fill="none" stroke="#D1603D" stroke-width="30.800000000000004" stroke-linecap="butt"/><path d="M 182.40 68.20 A 83.60 83.60 0 0 1 193.60 110.00" fill="none" stroke="#D9A441" stroke-width="30.800000000000004" stroke-linecap="butt"/><path d="M 193.60 110.00 A 83.60 83.60 0 0 1 37.60 151.80" fill="none" stroke="#3E7C8F" stroke-width="30.800000000000004" stroke-linecap="butt"/><path d="M 37.60 151.80 A 83.60 83.60 0 0 1 110.00 26.40" fill="none" stroke="#6B7A8F" stroke-width="30.800000000000004" stroke-linecap="butt"/><text x="110.0" y="108.0" text-anchor="middle" font-size="30" font-family="DejaVu Sans" fill="#13212f" font-weight="700">24</text><text x="110.0" y="128.0" text-anchor="middle" font-size="11" font-family="DejaVu Sans" fill="#6B7A8F">findings</text></svg></div>
+    <div class="c col-text">
+      <div class="statline" style="border-spacing:3mm 0;">
+        <div class="stat"><div class="num" style="color:var(--crit)">1</div><div class="lbl">Critical</div></div>
+        <div class="stat"><div class="num" style="color:var(--high)">3</div><div class="lbl">High</div></div>
+        <div class="stat"><div class="num" style="color:var(--med)">2</div><div class="lbl">Medium</div></div>
+      </div>
+      <div class="statline" style="border-spacing:3mm 0;">
+        <div class="stat"><div class="num" style="color:var(--low)">10</div><div class="lbl">Low</div></div>
+        <div class="stat"><div class="num" style="color:var(--info)">8</div><div class="lbl">Info</div></div>
+        <div class="stat"><div class="num" style="color:var(--ink)">88</div><div class="lbl">Risk Score</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="legend">
+    
+      <span class="sw" style="background:#9B1C2E"></span>Critical
+    
+      <span class="sw" style="background:#D1603D"></span>High
+    
+      <span class="sw" style="background:#D9A441"></span>Medium
+    
+      <span class="sw" style="background:#3E7C8F"></span>Low
+    
+      <span class="sw" style="background:#6B7A8F"></span>Info
+    
+  </div>
+</div>
+
+
+
+
+
+<div class="section">
+  <div class="section-head"><div class="n">03</div><h2>Methodology and Coverage</h2></div>
+  <p>Each scanner below was attempted against the target. Tools that were not
+     installed or did not apply to this target type were skipped and are listed
+     here for transparency, so the reader knows exactly what was and was not
+     assessed.</p>
+  <table class="data">
+    <thead><tr><th>Tool</th><th>Category</th><th>Status</th><th>Findings</th><th>Detail</th></tr></thead>
+    <tbody>
+    
+      <tr>
+        <td class="mono">nmap</td>
+        <td>network</td>
+        <td><span class="ran">ran (16.2s)</span>
+            </td>
+        <td>8</td>
+        <td style="font-size:8.3pt;color:#6B7A8F">nmap -sV -sC -T4 -Pn -p 1-1000 -oX - 127.0.0.1</td>
+      </tr>
+    
+      <tr>
+        <td class="mono">sslscan</td>
+        <td>tls</td>
+        <td><span class="ran">ran (0.2s)</span>
+            </td>
+        <td>1</td>
+        <td style="font-size:8.3pt;color:#6B7A8F">sslscan --no-colour --xml=- 127.0.0.1:443</td>
+      </tr>
+    
+      <tr>
+        <td class="mono">testssl</td>
+        <td>tls</td>
+        <td><span class="ran">ran (61.6s)</span>
+            </td>
+        <td>10</td>
+        <td style="font-size:8.3pt;color:#6B7A8F">bash /home/claude/tools/testssl/testssl.sh --quiet --color 0 --sneaky --jsonfile /tmp/vulnscan_testssl_o1ino75c/out.json --severity LOW 127.0.0.1:443</td>
+      </tr>
+    
+      <tr>
+        <td class="mono">nikto</td>
+        <td>web</td>
+        <td><span class="ran">ran (13.9s)</span>
+            </td>
+        <td>5</td>
+        <td style="font-size:8.3pt;color:#6B7A8F">nikto -h 127.0.0.1 -p 443 -Tuning 123bde -maxtime 150 -nointeractive -ssl</td>
+      </tr>
+    
+      <tr>
+        <td class="mono">nuclei</td>
+        <td>web</td>
+        <td><span class="skip">skipped</span></td>
+        <td>—</td>
+        <td style="font-size:8.3pt;color:#6B7A8F">binary 'nuclei' not found on PATH</td>
+      </tr>
+    
+      <tr>
+        <td class="mono">whatweb</td>
+        <td>web</td>
+        <td><span class="skip">skipped</span></td>
+        <td>—</td>
+        <td style="font-size:8.3pt;color:#6B7A8F">whatweb is installed but its Ruby runtime cannot load it</td>
+      </tr>
+    
+    </tbody>
+  </table>
+</div>
+
+
+<div class="section">
+  <div class="section-head"><div class="n">04</div><h2>Detailed Findings</h2></div>
+
+  
+
+  
+    
+    
+    <div class="sevhead">
+      <span class="dot" style="background:#9B1C2E"></span>
+      <h3>Critical</h3>
+      <span class="ct">1 finding</span>
+    </div>
+      
+      <div class="card" style="border-left-color:#9B1C2E">
+        <div class="top">
+          <span class="title">TLS: cert chain of trust</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · tls</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#9B1C2E">CRITICAL</span>
+          
+          
+          
+          
+          
+          <span class="badge">src: testssl</span>
+        </div>
+        <div class="desc">failed (self signed).</div>
+        <div class="evidence">[cert_chain_of_trust] failed (self signed).</div>
+        <div class="remedy"><b>Remediation.</b> Align the TLS configuration with current best practice (TLS 1.2+/1.3, strong ciphers, valid chain).</div>
+      </div>
+      
+    
+  
+    
+    
+    <div class="sevhead">
+      <span class="dot" style="background:#D1603D"></span>
+      <h3>High</h3>
+      <span class="ct">3 findings</span>
+    </div>
+      
+      <div class="card" style="border-left-color:#D1603D">
+        <div class="top">
+          <span class="title">TLS: cert subjectAltName</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · tls</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#D1603D">HIGH</span>
+          
+          
+          
+          
+          
+          <span class="badge">src: testssl</span>
+        </div>
+        <div class="desc">No SAN, browsers are complaining</div>
+        <div class="evidence">[cert_subjectAltName] No SAN, browsers are complaining</div>
+        <div class="remedy"><b>Remediation.</b> Align the TLS configuration with current best practice (TLS 1.2+/1.3, strong ciphers, valid chain).</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#D1603D">
+        <div class="top">
+          <span class="title">TLS: cert trust</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · tls</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#D1603D">HIGH</span>
+          
+          
+          
+          
+          
+          <span class="badge">src: testssl</span>
+        </div>
+        <div class="desc">via CN only</div>
+        <div class="evidence">[cert_trust] via CN only</div>
+        <div class="remedy"><b>Remediation.</b> Align the TLS configuration with current best practice (TLS 1.2+/1.3, strong ciphers, valid chain).</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#D1603D">
+        <div class="top">
+          <span class="title">TLS: cert revocation</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · tls</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#D1603D">HIGH</span>
+          
+          
+          
+          
+          
+          <span class="badge">src: testssl</span>
+        </div>
+        <div class="desc">Neither CRL nor OCSP URI provided</div>
+        <div class="evidence">[cert_revocation] Neither CRL nor OCSP URI provided</div>
+        <div class="remedy"><b>Remediation.</b> Align the TLS configuration with current best practice (TLS 1.2+/1.3, strong ciphers, valid chain).</div>
+      </div>
+      
+    
+  
+    
+    
+    <div class="sevhead">
+      <span class="dot" style="background:#D9A441"></span>
+      <h3>Medium</h3>
+      <span class="ct">2 findings</span>
+    </div>
+      
+      <div class="card" style="border-left-color:#D9A441">
+        <div class="top">
+          <span class="title">Self-signed TLS certificate</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · tls</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#D9A441">MEDIUM</span>
+          
+          
+          
+          <span class="badge">CWE-295</span>
+          <span class="badge">A02:2021 Cryptographic Failures</span>
+          <span class="badge">src: sslscan</span>
+        </div>
+        <div class="desc">The certificate is self-signed and not chained to a trusted CA.</div>
+        <div class="evidence">Self-signed certificate at 127.0.0.1:443</div>
+        <div class="remedy"><b>Remediation.</b> Install a certificate issued by a trusted certificate authority.</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#D9A441">
+        <div class="top">
+          <span class="title">TLS: security headers</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · tls</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#D9A441">MEDIUM</span>
+          
+          
+          
+          <span class="badge">CWE-693</span>
+          <span class="badge">A05:2021 Security Misconfiguration</span>
+          <span class="badge">src: testssl</span>
+        </div>
+        <div class="desc">--</div>
+        <div class="evidence">[security_headers] --</div>
+        <div class="remedy"><b>Remediation.</b> Align the TLS configuration with current best practice (TLS 1.2+/1.3, strong ciphers, valid chain).</div>
+      </div>
+      
+    
+  
+    
+    
+    <div class="sevhead">
+      <span class="dot" style="background:#3E7C8F"></span>
+      <h3>Low</h3>
+      <span class="ct">10 findings</span>
+    </div>
+      
+      <div class="card" style="border-left-color:#3E7C8F">
+        <div class="top">
+          <span class="title">The anti-clickjacking X-Frame-Options header is not present</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · http</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#3E7C8F">LOW</span>
+          
+          
+          
+          <span class="badge">CWE-693</span>
+          <span class="badge">A05:2021 Security Misconfiguration</span>
+          <span class="badge">src: nikto</span>
+        </div>
+        <div class="desc">The anti-clickjacking X-Frame-Options header is not present.</div>
+        <div class="evidence">The anti-clickjacking X-Frame-Options header is not present.</div>
+        <div class="remedy"><b>Remediation.</b> Review the reported item and harden the web server configuration.</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#3E7C8F">
+        <div class="top">
+          <span class="title">Hostname 'localhost' does not match certificate's CN '127</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · http</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#3E7C8F">LOW</span>
+          
+          
+          
+          <span class="badge">CWE-295</span>
+          <span class="badge">A02:2021 Cryptographic Failures</span>
+          <span class="badge">src: nikto</span>
+        </div>
+        <div class="desc">Hostname 'localhost' does not match certificate's CN '127.0.0.1'</div>
+        <div class="evidence">Hostname 'localhost' does not match certificate's CN '127.0.0.1'</div>
+        <div class="remedy"><b>Remediation.</b> Review the reported item and harden the web server configuration.</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#3E7C8F">
+        <div class="top">
+          <span class="title">SimpleHTTP/0</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · http</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#3E7C8F">LOW</span>
+          
+          
+          
+          <span class="badge">CWE-1104</span>
+          <span class="badge">A06:2021 Vulnerable and Outdated Components</span>
+          <span class="badge">src: nikto</span>
+        </div>
+        <div class="desc">SimpleHTTP/0.6 appears to be outdated (current is at least 1.2)</div>
+        <div class="evidence">SimpleHTTP/0.6 appears to be outdated (current is at least 1.2)</div>
+        <div class="remedy"><b>Remediation.</b> Review the reported item and harden the web server configuration.</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#3E7C8F">
+        <div class="top">
+          <span class="title">0 items checked: 0 error(s) and 3 item(s) reported on remote host</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · http</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#3E7C8F">LOW</span>
+          
+          
+          
+          
+          
+          <span class="badge">src: nikto</span>
+        </div>
+        <div class="desc">0 items checked: 0 error(s) and 3 item(s) reported on remote host</div>
+        <div class="evidence">0 items checked: 0 error(s) and 3 item(s) reported on remote host</div>
+        <div class="remedy"><b>Remediation.</b> Review the reported item and harden the web server configuration.</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#3E7C8F">
+        <div class="top">
+          <span class="title">1 host(s) tested</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · http</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#3E7C8F">LOW</span>
+          
+          
+          
+          
+          
+          <span class="badge">src: nikto</span>
+        </div>
+        <div class="desc">1 host(s) tested</div>
+        <div class="evidence">1 host(s) tested</div>
+        <div class="remedy"><b>Remediation.</b> Review the reported item and harden the web server configuration.</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#3E7C8F">
+        <div class="top">
+          <span class="title">TLS: engine problem</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · tls</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#3E7C8F">LOW</span>
+          
+          
+          
+          
+          
+          <span class="badge">src: testssl</span>
+        </div>
+        <div class="desc">No engine or GOST support via engine with your /home/claude/tools/testssl/bin/openssl.Linux.x86_64</div>
+        <div class="evidence">[engine_problem] No engine or GOST support via engine with your /home/claude/tools/testssl/bin/openssl.Linux.x86_64</div>
+        <div class="remedy"><b>Remediation.</b> Align the TLS configuration with current best practice (TLS 1.2+/1.3, strong ciphers, valid chain).</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#3E7C8F">
+        <div class="top">
+          <span class="title">TLS: cmdline ip-target</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · tls</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#3E7C8F">LOW</span>
+          
+          
+          
+          
+          
+          <span class="badge">src: testssl</span>
+        </div>
+        <div class="desc">Target is not a server name: results may be completely wrong, at minimum trust may show false results.</div>
+        <div class="evidence">[cmdline_ip-target] Target is not a server name: results may be completely wrong, at minimum trust may show false results.</div>
+        <div class="remedy"><b>Remediation.</b> Align the TLS configuration with current best practice (TLS 1.2+/1.3, strong ciphers, valid chain).</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#3E7C8F">
+        <div class="top">
+          <span class="title">TLS: QUIC</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · tls</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#3E7C8F">LOW</span>
+          
+          
+          
+          
+          
+          <span class="badge">src: testssl</span>
+        </div>
+        <div class="desc">not tested due to lack of local OpenSSL support</div>
+        <div class="evidence">[QUIC] not tested due to lack of local OpenSSL support</div>
+        <div class="remedy"><b>Remediation.</b> Align the TLS configuration with current best practice (TLS 1.2+/1.3, strong ciphers, valid chain).</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#3E7C8F">
+        <div class="top">
+          <span class="title">TLS: HSTS</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · tls</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#3E7C8F">LOW</span>
+          
+          
+          
+          <span class="badge">CWE-693</span>
+          <span class="badge">A05:2021 Security Misconfiguration</span>
+          <span class="badge">src: testssl</span>
+        </div>
+        <div class="desc">not offered</div>
+        <div class="evidence">[HSTS] not offered</div>
+        <div class="remedy"><b>Remediation.</b> Align the TLS configuration with current best practice (TLS 1.2+/1.3, strong ciphers, valid chain).</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#3E7C8F">
+        <div class="top">
+          <span class="title">TLS: LUCKY13</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · tls</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#3E7C8F">LOW</span>
+          
+          
+          <span class="badge">CVE-2013-0169</span>
+          
+          
+          <span class="badge">src: testssl</span>
+        </div>
+        <div class="desc">potentially vulnerable, uses TLS CBC ciphers</div>
+        <div class="evidence">[LUCKY13] potentially vulnerable, uses TLS CBC ciphers</div>
+        <div class="remedy"><b>Remediation.</b> Align the TLS configuration with current best practice (TLS 1.2+/1.3, strong ciphers, valid chain).</div>
+      </div>
+      
+    
+  
+    
+    
+    <div class="sevhead">
+      <span class="dot" style="background:#6B7A8F"></span>
+      <h3>Info</h3>
+      <span class="ct">8 findings</span>
+    </div>
+      
+      <div class="card" style="border-left-color:#6B7A8F">
+        <div class="top">
+          <span class="title">Open port 80/tcp: http</span><br>
+          <span class="loc">127.0.0.1:80/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · http</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#6B7A8F">INFO</span>
+          
+          
+          
+          <span class="badge">CWE-200</span>
+          <span class="badge">A05:2021 Security Misconfiguration</span>
+          <span class="badge">src: nmap</span>
+        </div>
+        <div class="desc">Service 'http' is reachable on 80/tcp. Detected software: SimpleHTTPServer 0.6.</div>
+        <div class="evidence">SimpleHTTPServer 0.6</div>
+        <div class="remedy"><b>Remediation.</b> Confirm this service is intended to be exposed. Restrict access with a firewall or network ACL if it is not.</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#6B7A8F">
+        <div class="top">
+          <span class="title">nmap script 'http-server-header' on 80/tcp</span><br>
+          <span class="loc">127.0.0.1:80/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · http</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#6B7A8F">INFO</span>
+          
+          
+          
+          
+          
+          <span class="badge">src: nmap</span>
+        </div>
+        <div class="desc">Output from the NSE script http-server-header.</div>
+        <div class="evidence">SimpleHTTP/0.6 Python/3.13.18</div>
+        <div class="remedy"><b>Remediation.</b> Review the script output and remediate the underlying weakness it reports.</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#6B7A8F">
+        <div class="top">
+          <span class="title">nmap script 'http-title' on 80/tcp</span><br>
+          <span class="loc">127.0.0.1:80/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · http</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#6B7A8F">INFO</span>
+          
+          
+          
+          
+          
+          <span class="badge">src: nmap</span>
+        </div>
+        <div class="desc">Output from the NSE script http-title.</div>
+        <div class="evidence">Lab App</div>
+        <div class="remedy"><b>Remediation.</b> Review the script output and remediate the underlying weakness it reports.</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#6B7A8F">
+        <div class="top">
+          <span class="title">Open port 443/tcp: http</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · http</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#6B7A8F">INFO</span>
+          
+          
+          
+          <span class="badge">CWE-200</span>
+          <span class="badge">A05:2021 Security Misconfiguration</span>
+          <span class="badge">src: nmap</span>
+        </div>
+        <div class="desc">Service 'http' is reachable on 443/tcp. Detected software: SimpleHTTPServer 0.6.</div>
+        <div class="evidence">SimpleHTTPServer 0.6</div>
+        <div class="remedy"><b>Remediation.</b> Confirm this service is intended to be exposed. Restrict access with a firewall or network ACL if it is not.</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#6B7A8F">
+        <div class="top">
+          <span class="title">nmap script 'ssl-date' on 443/tcp</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · http</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#6B7A8F">INFO</span>
+          
+          
+          
+          
+          
+          <span class="badge">src: nmap</span>
+        </div>
+        <div class="desc">Output from the NSE script ssl-date.</div>
+        <div class="evidence">TLS randomness does not represent time</div>
+        <div class="remedy"><b>Remediation.</b> Review the script output and remediate the underlying weakness it reports.</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#6B7A8F">
+        <div class="top">
+          <span class="title">nmap script 'http-server-header' on 443/tcp</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · http</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#6B7A8F">INFO</span>
+          
+          
+          
+          
+          
+          <span class="badge">src: nmap</span>
+        </div>
+        <div class="desc">Output from the NSE script http-server-header.</div>
+        <div class="evidence">SimpleHTTP/0.6 Python/3.13.18</div>
+        <div class="remedy"><b>Remediation.</b> Review the script output and remediate the underlying weakness it reports.</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#6B7A8F">
+        <div class="top">
+          <span class="title">nmap script 'ssl-cert' on 443/tcp</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · http</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#6B7A8F">INFO</span>
+          
+          
+          
+          
+          
+          <span class="badge">src: nmap</span>
+        </div>
+        <div class="desc">Output from the NSE script ssl-cert.</div>
+        <div class="evidence">Subject: commonName=127.0.0.1
+Not valid before: 2026-12-18T17:07:01
+Not valid after:  2026-12-19T17:07:01</div>
+        <div class="remedy"><b>Remediation.</b> Review the script output and remediate the underlying weakness it reports.</div>
+      </div>
+      
+      <div class="card" style="border-left-color:#6B7A8F">
+        <div class="top">
+          <span class="title">nmap script 'http-title' on 443/tcp</span><br>
+          <span class="loc">127.0.0.1:443/tcp</span>
+          <span style="color:#9aa7b4;font-size:8.5pt"> · http</span>
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:#6B7A8F">INFO</span>
+          
+          
+          
+          
+          
+          <span class="badge">src: nmap</span>
+        </div>
+        <div class="desc">Output from the NSE script http-title.</div>
+        <div class="evidence">Lab App</div>
+        <div class="remedy"><b>Remediation.</b> Review the script output and remediate the underlying weakness it reports.</div>
+      </div>
+      
+    
+  
+</div>
+
+
+<div class="section">
+  <div class="section-head"><div class="n">05</div><h2>Appendix: Scope and Scoring</h2></div>
+  <p><b>Authorized scope.</b> 127.0.0.1, localhost.
+     Targets outside this list are refused by the tool before any traffic is sent.</p>
+  <p><b>Severity model.</b> Severity is derived from CVSS where a CVE is known,
+     overridden to at least High when the CVE appears on the CISA Known Exploited
+     Vulnerabilities catalog, and otherwise assigned by a keyword rubric. The
+     aggregate risk score is a saturating weighted sum of findings by severity.</p>
+  <div class="footnote">
+    Generated by vulnscan on 2026-12-18 17:17 UTC. This report is limited to the
+    authorized scope above and reflects the target state at scan time only.
+  </div>
+</div>
+
+</body>
+</html>
