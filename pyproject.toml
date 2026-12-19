@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vulnscan"
+version = "1.6.4"
+description = "Vulnerability scanner with a built-in pure-Python engine, optional external tools, a web dashboard and styled reports"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Ahsan" }, { name = "Baddie404x" }]
+keywords = ["security", "vulnerability-scanner", "pentest", "nmap", "cve", "dashboard", "infosec"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Web Environment",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
+dependencies = [
+    "typer>=0.9",
+    "rich>=13",
+    "jinja2>=3.1",
+    "weasyprint>=60",
+    "python-nmap>=0.7",
+    "pyyaml>=6",
+    "flask>=3.0",
+    "paramiko>=3.0",
+    "waitress>=2.1",
+    "dnspython>=2.3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "pdf2image>=1.16", "playwright>=1.40"]
+
+[project.urls]
+Homepage = "https://github.com/AAhsan-A/vulnscan"
+Repository = "https://github.com/AAhsan-A/vulnscan"
+Issues = "https://github.com/AAhsan-A/vulnscan/issues"
+
+[project.scripts]
+vulnscan = "vulnscan.cli:main"
+vulnscan-gui = "vulnscan.web.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["vulnscan*"]
+
+[tool.setuptools.package-data]
+"vulnscan" = ["data/*.json", "report/templates/*.j2", "web/static/*"]

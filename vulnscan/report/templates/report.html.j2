@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ report.title }}</title>
+<style>
+  :root {
+    --navy:#0b1a2b; --ink:#13212f; --body:#2a3744; --muted:#6B7A8F;
+    --line:#e4e8ee; --panel:#f6f8fa; --accent:#2f6f9f; --ice:#38bdf8;
+    --crit:#9B1C2E; --high:#D1603D; --med:#D9A441; --low:#3E7C8F; --info:#6B7A8F;
+  }
+  @page {
+    size: A4; margin: 18mm 16mm 20mm 16mm;
+    @bottom-left { content: "{{ report.organization or 'Confidential' }}"; font-family:"DejaVu Sans"; font-size:8pt; color:#9aa7b4; }
+    @bottom-center { content: "vulnscan report"; font-family:"DejaVu Sans"; font-size:8pt; color:#9aa7b4; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family:"DejaVu Sans"; font-size:8pt; color:#9aa7b4; }
+  }
+  @page cover {
+    margin:0;
+    @bottom-left { content:""; } @bottom-center { content:""; } @bottom-right { content:""; }
+  }
+  * { box-sizing:border-box; }
+  body { font-family:"DejaVu Sans", sans-serif; color:var(--body); font-size:10.2pt; line-height:1.5; margin:0; }
+  h1,h2,h3 { color:var(--ink); font-weight:700; margin:0; }
+  code, .mono { font-family:"DejaVu Sans Mono", monospace; }
+
+  /* ---------- COVER ---------- */
+  .cover { page:cover; height:297mm; width:210mm; position:relative; color:#fff;
+           background:linear-gradient(135deg,#0a1724 0%,#12294149 0%,#0e2338 55%,#0a1826 100%);
+           background-color:#0b1a2b; padding:34mm 24mm; }
+  .cover .grid-accent { position:absolute; top:0; left:0; right:0; height:6mm;
+           background:linear-gradient(90deg,var(--ice),#2f6f9f 55%,var(--amber,#f5a623)); }
+  .cover .kicker { letter-spacing:4px; font-size:10pt; text-transform:uppercase;
+           color:var(--ice); font-weight:700; }
+  .cover h1 { color:#fff; font-size:29pt; line-height:1.15; margin:10mm 0 4mm; max-width:118mm; }
+  .cover .target { font-family:"DejaVu Sans Mono"; font-size:13pt; color:#d7e3ef;
+           background:rgba(255,255,255,0.06); display:inline-block; padding:4px 12px;
+           border-radius:4px; border:1px solid rgba(255,255,255,0.12); }
+  .cover .ringwrap { position:absolute; right:24mm; top:30mm; width:46mm; text-align:center; }
+  .cover .ringwrap .cap { font-size:9pt; letter-spacing:2px; text-transform:uppercase;
+           color:rgba(255,255,255,0.6); margin-top:3mm; }
+  .cover .meta { position:absolute; bottom:30mm; left:24mm; right:24mm;
+           border-top:1px solid rgba(255,255,255,0.14); padding-top:7mm; }
+  .cover .meta table { width:100%; border-collapse:collapse; }
+  .cover .meta td { color:#c3d1de; font-size:9.5pt; padding:2.2mm 0; vertical-align:top; }
+  .cover .meta td.k { color:rgba(255,255,255,0.5); text-transform:uppercase;
+           letter-spacing:1.5px; font-size:8pt; width:32mm; }
+  .cover-sub { margin-top:7mm; color:#9fb2c4; font-size:10pt; letter-spacing:.3px; }
+  .chiprow { margin-top:6mm; }
+  .chip { display:inline-block; padding:5px 11px; border-radius:20px; font-size:9pt;
+          font-weight:700; margin:0 6px 6px 0; color:#fff; }
+
+  /* ---------- SECTIONS ---------- */
+  .section { margin:0 0 9mm; }
+  .section-head { border-left:4px solid var(--accent); padding-left:10px; margin-bottom:5mm; }
+  .section-head .n { font-size:8.5pt; letter-spacing:2px; color:var(--accent);
+           text-transform:uppercase; font-weight:700; }
+  .section-head h2 { font-size:16pt; }
+  p { margin:0 0 3mm; }
+
+  .two-col { display:table; width:100%; border-collapse:collapse; }
+  .two-col .c { display:table-cell; vertical-align:middle; }
+  .col-chart { width:42%; text-align:center; }
+  .col-text { width:58%; padding-left:10mm; }
+
+  .statline { display:table; width:100%; border-collapse:separate; border-spacing:4mm 0; margin:5mm 0; }
+  .stat { display:table-cell; width:20%; background:var(--panel); border:1px solid var(--line);
+          border-radius:7px; padding:4mm 3mm; text-align:center; }
+  .stat .num { font-size:20pt; font-weight:700; line-height:1; }
+  .stat .lbl { font-size:8pt; text-transform:uppercase; letter-spacing:1px; color:var(--muted); margin-top:2mm; }
+
+  table.data { width:100%; border-collapse:collapse; font-size:9pt; }
+  table.data th { text-align:left; background:var(--panel); color:var(--ink);
+          padding:3mm; border-bottom:2px solid var(--line); font-size:8.5pt;
+          text-transform:uppercase; letter-spacing:.5px; }
+  table.data td { padding:2.6mm 3mm; border-bottom:1px solid var(--line); vertical-align:top; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:11px; font-size:8pt;
+          font-weight:700; color:#fff; }
+  .ran { color:#2f8f6b; font-weight:700; }
+  .skip { color:#b06a2d; }
+
+  /* ---------- FINDINGS ---------- */
+  .sevhead { margin:7mm 0 3mm; padding-bottom:1.5mm; border-bottom:1px solid var(--line); }
+  .sevhead .dot { display:inline-block; width:11px; height:11px; border-radius:50%; vertical-align:middle; }
+  .sevhead h3 { display:inline-block; vertical-align:middle; margin-left:6px; font-size:12.5pt; }
+  .sevhead .ct { float:right; color:var(--muted); font-size:9.5pt; margin-top:2px; }
+
+  .card { border:1px solid var(--line); border-left-width:4px; border-radius:6px;
+          padding:4mm 4.5mm; margin:0 0 4mm; background:#fff; page-break-inside:avoid; }
+  .card .top { margin-bottom:2mm; }
+  .card .title { font-weight:700; color:var(--ink); font-size:11pt; }
+  .card .loc { font-family:"DejaVu Sans Mono"; font-size:8.6pt; color:var(--accent); }
+  .badges { margin:2mm 0; }
+  .badge { display:inline-block; font-size:7.6pt; font-weight:700; padding:1.5px 7px;
+           border-radius:4px; margin:0 5px 3px 0; border:1px solid var(--line);
+           color:#41515f; background:#fafbfc; }
+  .badge.sev { color:#fff; border:none; }
+  .badge.kev { background:#2a0b0e; color:#ffd7d9; border:none; }
+  .badge.cvss { background:#102234; color:#cfe2f3; border:none; }
+  .card .desc { font-size:9.4pt; margin:2mm 0; }
+  .evidence { font-family:"DejaVu Sans Mono"; font-size:8.3pt; background:#0e1b28; color:#cfe0ef;
+              padding:3mm; border-radius:5px; white-space:pre-wrap; word-break:break-word;
+              margin:2mm 0; max-height:none; }
+  .remedy { font-size:9pt; background:#eef6f0; border-left:3px solid #2f8f6b;
+            padding:2.4mm 3mm; border-radius:0 4px 4px 0; }
+  .remedy b { color:#1f6b4a; }
+  .nofind { background:#eef6f0; border:1px solid #cfe6d8; border-radius:6px; padding:5mm;
+            text-align:center; color:#1f6b4a; font-weight:700; }
+  .legend { font-size:8.5pt; color:var(--muted); margin-top:3mm; }
+  .legend .sw { display:inline-block; width:9px; height:9px; border-radius:2px;
+                vertical-align:middle; margin:0 3px 0 10px; }
+  .footnote { font-size:8.3pt; color:var(--muted); border-top:1px solid var(--line);
+              padding-top:3mm; margin-top:6mm; }
+  .printbtn { position:fixed; top:14px; right:14px; z-index:99; background:#2f82b8;
+              color:#fff; border:none; border-radius:7px; padding:9px 15px; font-size:13px;
+              font-family:"DejaVu Sans"; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.2); }
+  @media print { .printbtn { display:none; } }
+</style>
+</head>
+<body>
+<button class="printbtn" onclick="window.print()">Save as PDF</button>
+
+{# ============================ COVER ============================ #}
+<div class="cover">
+  <div class="grid-accent"></div>
+  <div class="kicker">Vulnerability Assessment</div>
+  <h1>{{ report.title }}</h1>
+  <div class="target">{{ report.target }}</div>
+
+  <div class="ringwrap">
+    {{ ring_svg|safe }}
+    <div class="cap">Risk Grade</div>
+  </div>
+
+  <div class="chiprow">
+    {% for sev in ['critical','high','medium','low','info'] %}
+      {% if counts[sev] %}
+      <span class="chip" style="background:{{ colors[sev] }}">{{ counts[sev] }} {{ sev }}</span>
+      {% endif %}
+    {% endfor %}
+    {% if report.findings|length == 0 %}
+      <span class="chip" style="background:#2f8f6b">No findings</span>
+    {% endif %}
+  </div>
+
+  <div class="cover-sub">{{ cover_sub }}</div>
+
+  <div class="meta">
+    <table>
+      <tr><td class="k">Target</td><td>{{ report.target }}</td>
+          <td class="k">Assessor</td><td>{{ report.assessor or "—" }}</td></tr>
+      <tr><td class="k">Organization</td><td>{{ report.organization or "—" }}</td>
+          <td class="k">Findings</td><td>{{ report.findings|length }}</td></tr>
+      <tr><td class="k">Started</td><td>{{ started_fmt }}</td>
+          <td class="k">Completed</td><td>{{ finished_fmt }}</td></tr>
+    </table>
+  </div>
+</div>
+
+{# ======================= EXECUTIVE SUMMARY ======================= #}
+<div class="section">
+  <div class="section-head"><div class="n">01</div><h2>Executive Summary</h2></div>
+  <p>{{ summary_text }}</p>
+
+  <div class="two-col">
+    <div class="c col-chart">{{ donut_svg|safe }}</div>
+    <div class="c col-text">
+      <div class="statline" style="border-spacing:3mm 0;">
+        <div class="stat"><div class="num" style="color:var(--crit)">{{ counts.critical }}</div><div class="lbl">Critical</div></div>
+        <div class="stat"><div class="num" style="color:var(--high)">{{ counts.high }}</div><div class="lbl">High</div></div>
+        <div class="stat"><div class="num" style="color:var(--med)">{{ counts.medium }}</div><div class="lbl">Medium</div></div>
+      </div>
+      <div class="statline" style="border-spacing:3mm 0;">
+        <div class="stat"><div class="num" style="color:var(--low)">{{ counts.low }}</div><div class="lbl">Low</div></div>
+        <div class="stat"><div class="num" style="color:var(--info)">{{ counts.info }}</div><div class="lbl">Info</div></div>
+        <div class="stat"><div class="num" style="color:var(--ink)">{{ report.risk_score() }}</div><div class="lbl">Risk Score</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="legend">
+    {% for sev in ['critical','high','medium','low','info'] %}
+      <span class="sw" style="background:{{ colors[sev] }}"></span>{{ sev|capitalize }}
+    {% endfor %}
+  </div>
+</div>
+
+{# ===================== VULNERABILITIES (CVEs) ===================== #}
+{% if cve_rows %}
+<div class="section">
+  <div class="section-head"><div class="n">02</div><h2>Identified Vulnerabilities</h2></div>
+  <p>The following known vulnerabilities were identified from detected software
+     versions. Items on the CISA Known Exploited Vulnerabilities catalog are
+     marked KEV and should be prioritized.</p>
+  <table class="data">
+    <thead><tr><th>CVE</th><th>Severity</th><th>CVSS</th><th>KEV</th><th>Affected</th><th>Summary</th></tr></thead>
+    <tbody>
+    {% for v in cve_rows %}
+      <tr>
+        <td class="mono">{{ v.cve }}</td>
+        <td><span class="pill" style="background:{{ colors[v.severity] }}">{{ v.severity|upper }}</span></td>
+        <td>{{ v.cvss or "—" }}</td>
+        <td>{% if v.kev %}<span style="color:#b4232a;font-weight:700">yes</span>{% else %}—{% endif %}</td>
+        <td class="mono" style="font-size:8pt">{{ v.hosts }}</td>
+        <td style="font-size:8.5pt">{{ v.title }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if owasp_rows %}
+  <p style="margin-top:5mm"><b>OWASP Top 10 coverage.</b>
+    {% for cat, n in owasp_rows %}{{ cat }} ({{ n }}){% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+{# ===================== FINDINGS BY HOST ===================== #}
+{% if host_bars_svg %}
+<div class="section">
+  <div class="section-head"><div class="n">03</div><h2>Findings by Host</h2></div>
+  {{ host_bars_svg|safe }}
+</div>
+{% endif %}
+
+{# ===================== METHODOLOGY / TOOLS ===================== #}
+<div class="section">
+  <div class="section-head"><div class="n">04</div><h2>Methodology and Coverage</h2></div>
+  <p>Each scanner below was attempted against the target. Tools that were not
+     installed or did not apply to this target type were skipped and are listed
+     here for transparency, so the reader knows exactly what was and was not
+     assessed.</p>
+  <table class="data">
+    <thead><tr><th>Tool</th><th>Category</th><th>Status</th><th>Findings</th><th>Detail</th></tr></thead>
+    <tbody>
+    {% for t in report.tool_runs %}
+      <tr>
+        <td class="mono">{{ t.name }}</td>
+        <td>{{ t.category }}</td>
+        <td>{% if t.ran %}<span class="ran">ran ({{ t.duration_s }}s)</span>
+            {% else %}<span class="skip">skipped</span>{% endif %}</td>
+        <td>{{ t.finding_count if t.ran else "—" }}</td>
+        <td style="font-size:8.3pt;color:#6B7A8F">{{ t.skipped_reason or (t.command if t.ran else "") }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{# ===================== DETAILED FINDINGS ===================== #}
+<div class="section">
+  <div class="section-head"><div class="n">05</div><h2>Detailed Findings</h2></div>
+
+  {% if report.findings|length == 0 %}
+    <div class="nofind">No findings were identified within the authorized scope.</div>
+  {% endif %}
+
+  {% for sev in ['critical','high','medium','low','info'] %}
+    {% set group = grouped[sev] %}
+    {% if group %}
+    <div class="sevhead">
+      <span class="dot" style="background:{{ colors[sev] }}"></span>
+      <h3>{{ sev|capitalize }}</h3>
+      <span class="ct">{{ group|length }} finding{{ "s" if group|length != 1 else "" }}</span>
+    </div>
+      {% for f in group %}
+      <div class="card" style="border-left-color:{{ colors[sev] }}">
+        <div class="top">
+          <span class="title">{{ f.title }}</span><br>
+          <span class="loc">{{ f.location }}</span>
+          {% if f.service %}<span style="color:#9aa7b4;font-size:8.5pt"> · {{ f.service }}</span>{% endif %}
+        </div>
+        <div class="badges">
+          <span class="badge sev" style="background:{{ colors[sev] }}">{{ sev|upper }}</span>
+          {% if f.kev %}<span class="badge kev">KEV · EXPLOITED</span>{% endif %}
+          {% if f.cvss %}<span class="badge cvss">CVSS {{ f.cvss }}</span>{% endif %}
+          {% for cve in f.cves[:4] %}<span class="badge">{{ cve }}</span>{% endfor %}
+          {% if f.cwe %}<span class="badge">{{ f.cwe }}</span>{% endif %}
+          {% if f.owasp %}<span class="badge">{{ f.owasp }}</span>{% endif %}
+          <span class="badge">src: {{ f.source_tool }}</span>
+        </div>
+        {% if f.description %}<div class="desc">{{ f.description }}</div>{% endif %}
+        {% if f.evidence %}<div class="evidence">{{ f.evidence }}</div>{% endif %}
+        {% if f.remediation %}<div class="remedy"><b>Remediation.</b> {{ f.remediation }}</div>{% endif %}
+      </div>
+      {% endfor %}
+    {% endif %}
+  {% endfor %}
+</div>
+
+{# ===================== APPENDIX ===================== #}
+<div class="section">
+  <div class="section-head"><div class="n">06</div><h2>Appendix: Scope and Scoring</h2></div>
+  <p><b>Authorized scope.</b> {{ report.scope|join(", ") if report.scope else "not recorded" }}.
+     Targets outside this list are refused by the tool before any traffic is sent.</p>
+  <p><b>Severity model.</b> Severity is derived from CVSS where a CVE is known,
+     overridden to at least High when the CVE appears on the CISA Known Exploited
+     Vulnerabilities catalog, and otherwise assigned by a keyword rubric. The
+     aggregate risk score is a saturating weighted sum of findings by severity.</p>
+  <div class="footnote">
+    Generated by vulnscan on {{ generated }}. This report is limited to the
+    authorized scope above and reflects the target state at scan time only.
+  </div>
+</div>
+
+</body>
+</html>

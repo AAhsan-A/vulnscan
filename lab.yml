@@ -1,0 +1,9 @@
+scope:
+  - 127.0.0.1
+  - localhost
+assessor: "A. Ahsan"
+organization: "Internal Lab"
+runners: [nmap, sslscan, testssl, nikto, whatweb, nuclei]
+timeout_s: 150
+max_parallel: 4
+nmap_args: "-sV -sC -T4 -Pn -p 1-1000"
